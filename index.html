@@ -1,0 +1,3781 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Akıllı Ev 3D Dijital İkiz Kontrol Paneli</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #0f172a;
+      --card: #1e293b;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #38bdf8;
+      --amber: #fbbf24;
+      --green: #10b981;
+      --orange: #f97316;
+      --red: #ef4444;
+      --indigo: #818cf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .toast {
+      position: fixed;
+      top: -150px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: var(--panel);
+      border: 2px solid var(--accent);
+      border-radius: 16px;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 320px;
+      max-width: min(560px, 92vw);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      transition: top 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .toast.show { top: 18px; }
+    .toast-badge {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      background: rgba(56, 189, 248, 0.18);
+    }
+    .toast-title { font-size: 12px; font-weight: 700; color: var(--accent); }
+    .toast-msg { font-size: 13px; font-weight: 600; line-height: 1.35; }
+
+    .layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 314px minmax(0, 1fr) 324px;
+      gap: 12px;
+      padding: 12px;
+      height: 100%;
+      min-height: 0;
+      transition: grid-template-columns 0.25s ease;
+    }
+    .layout.left-collapsed {
+      grid-template-columns: 0px minmax(0, 1fr) 324px;
+    }
+    .layout.right-collapsed {
+      grid-template-columns: 314px minmax(0, 1fr) 0px;
+    }
+    .layout.left-collapsed.right-collapsed {
+      grid-template-columns: 0px minmax(0, 1fr) 0px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+      transition: opacity 0.2s ease, padding 0.2s ease;
+    }
+    .panel.collapsed {
+      opacity: 0;
+      padding: 0;
+      border-width: 0;
+      pointer-events: none;
+    }
+
+    .panel-scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      min-height: 0;
+      min-width: 0;
+      padding-right: 2px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-shrink: 0;
+    }
+    .panel-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .collapse-btn {
+      background: var(--card);
+      color: #cbd5e1;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: 0.2s;
+    }
+    .collapse-btn:hover { background: #0284c7; color: #fff; }
+
+    .expand-pill {
+      position: absolute;
+      top: 58px;
+      z-index: 16;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      gap: 5px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+    }
+    .expand-pill.show { display: inline-flex; }
+    .expand-pill.left { left: 12px; }
+    .expand-pill.right { right: 12px; }
+    .expand-pill:hover { background: #0284c7; border-color: #fff; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; flex-shrink: 0; }
+    .chip {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .chip.active {
+      background: #0284c7;
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .chip.active-garden {
+      background: #15803d;
+      color: #fff;
+      border-color: #4ade80;
+    }
+
+    /* Sağ Panel 3 Sekme Barı */
+    .right-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: var(--card);
+      border-radius: 11px;
+      padding: 3px;
+      margin-bottom: 8px;
+      flex-shrink: 0;
+    }
+    .right-tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 8px;
+      padding: 6px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.18s;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .right-tab-btn.active {
+      background: #0284c7;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 10px;
+      margin-bottom: 7px;
+      min-width: 0;
+    }
+    .card.alert-orange { background: #451a03; border-color: var(--orange); border-width: 2px; }
+    .card.alert-red { background: #450a0a; border-color: var(--red); border-width: 2px; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      min-width: 0;
+    }
+    .row > div { min-width: 0; }
+    .sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+    .status-pill {
+      display: inline-block;
+      margin-top: 3px;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .status-pill.heat { background: rgba(251, 191, 36, 0.18); border: 1px solid #fbbf24; color: #fde68a; }
+    .status-pill.cool { background: rgba(56, 189, 248, 0.18); border: 1px solid #38bdf8; color: #bae6fd; }
+    .status-pill.standby { background: rgba(249, 115, 22, 0.2); border: 1px solid #fb923c; color: #fdba74; }
+    .status-pill.passive { background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.35); color: #94a3b8; }
+
+    .sensor-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .sensor-pill.ok { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+    .sensor-pill.alert { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
+
+    button.btn {
+      background: #334155;
+      color: #fff;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    button.btn:hover { filter: brightness(1.15); }
+    button.btn.primary { background: #0284c7; }
+    button.btn.indigo { background: #4338ca; }
+    button.btn.green { background: #065f46; }
+    button.btn.orange { background: #ea580c; }
+    button.btn.red { background: #dc2626; }
+    button.btn.scenario-active {
+      border-color: #fff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+    }
+    button.btn.scenario-dim {
+      background: #334155;
+      color: #cbd5e1;
+      opacity: 0.85;
+    }
+    .active-badge {
+      display: inline-block;
+      margin-left: 4px;
+      background: rgba(255, 255, 255, 0.24);
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 800;
+    }
+    button.btn.full { width: 100%; margin-top: 6px; white-space: normal; }
+    button.btn.siren {
+      width: 100%;
+      padding: 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #991b1b;
+      margin-bottom: 7px;
+      white-space: normal;
+    }
+    button.btn.siren.active {
+      background: #dc2626;
+      animation: pulseBtn 0.8s infinite alternate;
+    }
+
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .scenario-grid button.btn {
+      white-space: normal;
+      line-height: 1.25;
+      padding: 7px 6px;
+      font-size: 10.5px;
+      text-align: center;
+    }
+
+    .hvac-modes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--amber);
+      margin-top: 5px;
+      cursor: pointer;
+    }
+    input[type="range"].ambient { accent-color: var(--indigo); }
+    input[type="range"].cyan { accent-color: var(--accent); }
+    .light-slider-row.disabled {
+      opacity: 0.38;
+      pointer-events: none;
+    }
+    .light-slider-row.disabled input[type="range"] {
+      accent-color: #64748b;
+      cursor: not-allowed;
+    }
+
+    select.rule-select, input.rule-input {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11px;
+      margin-top: 5px;
+    }
+    .custom-rule-item {
+      background: #0f172a;
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin-top: 5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10.5px;
+    }
+    .icon-del-btn {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      cursor: pointer;
+      font-size: 13px;
+      padding: 2px;
+    }
+    .icon-del-btn:hover { color: #ef4444; }
+
+    .switch {
+      position: relative;
+      width: 40px;
+      height: 21px;
+      background: #334155;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.25s;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 15px;
+      height: 15px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.25s;
+    }
+    .switch.on { background: var(--amber); }
+    .switch.on.ambient { background: var(--indigo); }
+    .switch.on.cyan { background: var(--accent); }
+    .switch.on.green { background: var(--green); }
+    .switch.on::after { left: 22px; }
+
+    .energy-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 10px;
+      margin-top: 7px;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .energy-card:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      transform: translateY(-1px);
+    }
+    .energy-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .energy-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid currentColor;
+    }
+    .energy-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px 8px;
+      font-size: 11px;
+      margin-bottom: 5px;
+    }
+    .energy-bar-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #0f172a;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .energy-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease, background-color 0.25s ease;
+    }
+    #energyChartCanvas {
+      width: 100%;
+      height: 44px;
+      display: block;
+      border-radius: 8px;
+      background: #0f172a;
+    }
+
+    /* Sağ Panel Olaylar (Log) Sekmesi için ferah liste */
+    .log-list-full {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .log-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 11px;
+      line-height: 1.35;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      word-break: break-word;
+    }
+    .log-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .log-time {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    /* Enerji Kırılım Modalı */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(5px);
+      display: none;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-box {
+      width: min(470px, 94vw);
+      background: var(--panel);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 18px;
+      padding: 16px 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+    .breakdown-row { margin-bottom: 9px; }
+    .breakdown-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+    .breakdown-track {
+      width: 100%;
+      height: 7px;
+      background: var(--card);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .breakdown-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+    #energy24hCanvas {
+      width: 100%;
+      height: 120px;
+      display: block;
+      background: #0b1120;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-top: 8px;
+    }
+
+    .viewport {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #0f172a;
+      border: 2px solid var(--border);
+      transition: border-color 0.25s;
+      min-width: 0;
+    }
+    .viewport.emergency {
+      border-color: #ef4444;
+      animation: emergencyViewportPulse 0.8s infinite alternate;
+    }
+    #threeCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .hud-topbar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 15;
+      pointer-events: none;
+    }
+    .hud-left-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      align-items: flex-start;
+      min-width: 0;
+    }
+    .hud-badge {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 11px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #f8fafc;
+      backdrop-filter: blur(8px);
+    }
+    .hud-badge.emergency {
+      background: rgba(127, 29, 29, 0.94);
+      border-color: #ef4444;
+      color: #fee2e2;
+      animation: pulseBtn 0.65s infinite alternate;
+    }
+    .heatmap-legend {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 9px;
+      font-size: 10px;
+      font-weight: 700;
+      backdrop-filter: blur(8px);
+    }
+    .heatmap-legend.show { display: inline-flex; }
+    .heatmap-bar {
+      width: 68px;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #fbbf24, #ef4444);
+    }
+
+    .hud-topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 5px;
+      pointer-events: auto;
+    }
+    .weather-group {
+      display: inline-flex;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+      backdrop-filter: blur(8px);
+    }
+    .weather-btn {
+      background: transparent;
+      color: #cbd5e1;
+      border: none;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.18s;
+    }
+    .weather-btn.active { background: #0284c7; color: #fff; }
+    .weather-btn.active-sun { background: #d97706; color: #fff; }
+    .hud-btn {
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.3);
+      transition: 0.2s;
+    }
+    .hud-btn:hover { background: #0284c7; border-color: #fff; }
+    .hud-btn.active-indigo { background: #4338ca; border-color: #818cf8; }
+    .hud-btn.active-orange { background: #ea580c; border-color: #fdba74; }
+    .hud-btn.active-blue { background: #0284c7; border-color: #38bdf8; }
+    .hud-btn.active-teal { background: #0f766e; border-color: #2dd4bf; }
+
+    /* Kompakt Katlanabilir Mini Kumanda (KESİN KISIT: DEĞİŞTİRİLMEDİ) */
+    .mini-remote {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      z-index: 16;
+    }
+    .mini-remote-toggle {
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      border-radius: 13px;
+      padding: 8px 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+      transition: 0.2s;
+    }
+    .mini-remote-toggle:hover { background: #0284c7; border-color: #fff; }
+    .mini-remote-box {
+      width: 248px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      border-radius: 15px;
+      padding: 10px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(10px);
+    }
+    .mini-remote-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .mini-collapse-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      padding: 2px 7px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .mini-remote-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .mini-btn {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 6px 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      text-align: left;
+      transition: 0.18s;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { filter: brightness(1.18); border-color: rgba(255,255,255,0.28); }
+    .mini-btn.on-amber { background: #b45309; border-color: #fbbf24; }
+    .mini-btn.on-blue { background: #0369a1; border-color: #38bdf8; }
+    .mini-btn.on-indigo { background: #4338ca; border-color: #818cf8; }
+    .mini-btn.on-orange { background: #c2410c; border-color: #fb923c; }
+    .mini-btn.on-red { background: #b91c1c; border-color: #f87171; }
+
+    .room-label-3d {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 10px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      z-index: 5;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .room-label-3d:hover {
+      background: #0284c7;
+      border-color: #fff;
+    }
+
+    @keyframes pulseBtn {
+      from { filter: brightness(0.95); }
+      to { filter: brightness(1.25); }
+    }
+    @keyframes emergencyViewportPulse {
+      from { box-shadow: inset 0 0 24px rgba(239, 68, 68, 0.35); }
+      to { box-shadow: inset 0 0 58px rgba(239, 68, 68, 0.78); }
+    }
+
+    @media (max-width: 1024px) {
+      body { height: auto; overflow-y: auto; }
+      .layout { grid-template-columns: 1fr !important; height: auto; }
+      .panel.collapsed { opacity: 1; padding: 11px; border-width: 1px; pointer-events: auto; }
+      .viewport { min-height: 440px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast" class="toast">
+    <div id="toastIcon" class="toast-badge">🚪</div>
+    <div>
+      <div id="toastTitle" class="toast-title">Güvenlik Bildirimi</div>
+      <div id="toastMsg" class="toast-msg">Dış Kapı Açıldı</div>
+    </div>
+  </div>
+
+  <div id="energyModal" class="modal-backdrop" onclick="if(event.target===this) window.closeEnergyModal()">
+    <div class="modal-box">
+      <div class="row" style="margin-bottom:12px;">
+        <strong style="font-size:15px;">⚡ Enerji Tüketim Kırılımı & 24s Grafik</strong>
+        <button class="btn" type="button" onclick="window.closeEnergyModal()">✕ Kapat</button>
+      </div>
+      <div id="energyBreakdownBody"></div>
+    </div>
+  </div>
+
+  <div id="mainLayout" class="layout">
+    <div id="leftPanel" class="panel">
+      <div class="panel-header">
+        <div class="panel-title">🎮 Akıllı Ev Kumandası</div>
+        <button class="collapse-btn" type="button" title="Sol Paneli Gizle" onclick="window.toggleSidePanel('left')">◀</button>
+      </div>
+      <div id="roomChips" class="chips"></div>
+      <div id="roomControls" class="panel-scroll"></div>
+      <div id="energyWidget"></div>
+    </div>
+
+    <div id="viewport" class="viewport">
+      <button id="expandLeftBtn" class="expand-pill left" type="button" onclick="window.toggleSidePanel('left')">Odalar ▶</button>
+      <button id="expandRightBtn" class="expand-pill right" type="button" onclick="window.toggleSidePanel('right')">◀ Kontrol</button>
+
+      <div class="hud-topbar">
+        <div class="hud-left-stack">
+          <div id="hudBadge" class="hud-badge">🦅 3D Dijital İkiz • Dış: 22°C</div>
+          <div id="heatmapLegend" class="heatmap-legend">
+            <span style="color:#38bdf8;">≤20°C</span>
+            <span class="heatmap-bar"></span>
+            <span style="color:#ef4444;">≥24°C</span>
+          </div>
+        </div>
+        <div class="hud-topbar-actions">
+          <div class="weather-group" title="Canlı Hava Durumu">
+            <button id="weatherSunnyBtn" class="weather-btn active-sun" type="button">☀️ Güneşli</button>
+            <button id="weatherRainyBtn" class="weather-btn" type="button">🌧️ Yağmurlu</button>
+            <button id="weatherSnowyBtn" class="weather-btn" type="button">❄️ Karlı</button>
+          </div>
+          <button id="dayNightBtn" class="hud-btn" type="button">☀️ Gündüz</button>
+          <button id="heatmapBtn" class="hud-btn" type="button">🌡️ Isı Haritası</button>
+          <button id="roofToggleBtn" class="hud-btn" type="button" title="Çatıyı ve çatı güneş panellerini göster/gizle">🏠 Çatıyı Göster</button>
+          <button id="soundToggleBtn" class="hud-btn active-teal" type="button" title="Ses efektlerini aç/kapat">🔊 Ses Açık</button>
+          <button id="resetCameraBtn" class="hud-btn" type="button">🔄 Kamerayı Sıfırla</button>
+        </div>
+      </div>
+
+      <div id="labelsLayer" style="position:absolute;inset:0;pointer-events:none;overflow:hidden;"></div>
+      <canvas id="threeCanvas"></canvas>
+
+      <div id="miniRemote" class="mini-remote"></div>
+    </div>
+
+    <div id="rightPanel" class="panel">
+      <div class="panel-header">
+        <div class="panel-title">🛡️ Kontrol & Güvenlik</div>
+        <button class="collapse-btn" type="button" title="Sağ Paneli Gizle" onclick="window.toggleSidePanel('right')">▶</button>
+      </div>
+      <div id="rightTabs" class="right-tabs"></div>
+      <div id="globalControls" class="panel-scroll"></div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // AKILLI EV DİJİTAL İKİZ DURUM YÖNETİMİ (STATE)
+    // =========================================================================
+    const state = {
+      selectedRoom: 'livingRoom',
+      isOverview: true,
+      leftPanelOpen: true,
+      rightPanelOpen: true,
+      rightTab: 'security', // 'security' | 'climate' | 'logs'
+      energyModalOpen: false,
+      activeScenario: 'none', // 'none' | 'away' | 'night'
+      isFrontDoorOpen: false,
+      isFrontDoorLocked: true,
+      combiEnabled: true,
+      acEnabled: false,
+      hvacMode: 'auto', // 'heating' | 'cooling' | 'auto'
+      combiMasterTemp: 23.0,
+      smokeDetected: false,
+      sirenActive: false,
+      isNightAmbience: false,
+      isHeatmapMode: false,
+      showRoof: false,
+      windowsOpen: false,
+      curtainsOpen: true,
+      doorSensorTriggered: false,
+      miniRemoteExpanded: false,
+      // Bahçe & Havuz
+      irrigationEnabled: false,
+      poolTemp: 24.5,
+      poolHeaterEnabled: false,
+      poolLightEnabled: false,
+      gardenLightsAuto: true,
+      gardenLightsManualOn: false,
+      // Hava Durumu, Solar, Kurallar & Ses
+      weatherMode: 'sunny',
+      solarNoise: 0,
+      simTick: 0,
+      autoOffOnInactivity: true,
+      eveningAutomation: true,
+      soundEnabled: true,
+      draftRuleCond: 'outdoorTempAbove',
+      draftRuleThreshold: 25,
+      draftRuleAction: 'closeCurtains',
+      customRules: [
+        {
+          id: 'rule_default_1',
+          condition: 'outdoorTempAbove',
+          threshold: 25,
+          action: 'closeCurtains',
+          enabled: true
+        }
+      ],
+      firedRuleIds: new Set(),
+      consumptionHistory: [],
+      solarHistory: [],
+      eventLogs: [],
+      rooms: {
+        livingRoom: {
+          id: 'livingRoom', name: 'Salon', currentTemp: 22.5, targetTemp: 23.0,
+          heatingEnabled: true, motionDetected: true, hasGasSensor: false, gasLeakDetected: false,
+          lights: [
+            { id: 'l1', label: 'Ana Avize', isOn: true, brightness: 85 },
+            { id: 'l2', label: 'LED Şerit', isOn: false, brightness: 55 }
+          ],
+          camPos: [ -1.4, 5.2, 5.2 ], target: [ -0.8, 0.6, -1.6 ]
+        },
+        kitchen: {
+          id: 'kitchen', name: 'Mutfak', currentTemp: 24.0, targetTemp: 21.5,
+          heatingEnabled: true, motionDetected: false, hasGasSensor: true, gasLeakDetected: false,
+          lights: [
+            { id: 'k1', label: 'Mutfak Tavan & Tezgah', isOn: false, brightness: 80 }
+          ],
+          camPos: [ -3.6, 5.2, 6.2 ], target: [ -6.2, 0.7, 2.5 ]
+        },
+        bedroom: {
+          id: 'bedroom', name: 'Yatak Odası', currentTemp: 20.5, targetTemp: 21.0,
+          heatingEnabled: true, motionDetected: false, hasGasSensor: false, gasLeakDetected: false,
+          lights: [
+            { id: 'b1', label: 'Yatak Odası Abajur', isOn: false, brightness: 70 }
+          ],
+          camPos: [ 4.5, 5.2, 2.8 ], target: [ 4.7, 0.7, -3.2 ]
+        },
+        kidsRoom: {
+          id: 'kidsRoom', name: 'Çocuk Odası', currentTemp: 21.5, targetTemp: 22.0,
+          heatingEnabled: true, motionDetected: false, hasGasSensor: false, gasLeakDetected: false,
+          lights: [
+            { id: 'c1', label: 'Çocuk Odası Tavan', isOn: false, brightness: 75 }
+          ],
+          camPos: [ -3.6, 5.2, 0.8 ], target: [ -6.2, 0.7, -2.3 ]
+        },
+        bathroom: {
+          id: 'bathroom', name: 'Banyo', currentTemp: 23.0, targetTemp: 24.0,
+          heatingEnabled: true, motionDetected: false, hasGasSensor: false, gasLeakDetected: false,
+          lights: [
+            { id: 'ba1', label: 'Banyo Ayna Işığı', isOn: false, brightness: 80 }
+          ],
+          camPos: [ 4.5, 5.5, 6.5 ], target: [ 4.5, 0.3, 3.2 ]
+        }
+      }
+    };
+
+    const gardenCamPreset = { camPos: [ 0.5, 16.5, 15.8 ], target: [ 0.0, -0.1, -0.5 ] };
+    const MAX_ENERGY_KW = 5.0;
+    const inactivityTimers = {};
+
+    function round2(v) {
+      return Math.round(v * 100) / 100;
+    }
+
+    // --- Web Audio API Sentezlenmiş Ses Efektleri ---
+    let audioCtx = null;
+    function playSound(type = 'click') {
+      if (!state.soundEnabled) return;
+      try {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) return;
+        if (!audioCtx) audioCtx = new AudioCtor();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'alert') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(660, now);
+          osc.frequency.linearRampToValueAtTime(880, now + 0.14);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now);
+          osc.stop(now + 0.29);
+        } else if (type === 'water') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        } else if (type === 'chime') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now);
+          osc.stop(now + 0.23);
+        } else {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(540, now);
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        }
+      } catch (_) {}
+    }
+
+    function effectiveGardenLightsOn() {
+      return state.gardenLightsAuto ? state.isNightAmbience : state.gardenLightsManualOn;
+    }
+
+    function getOutdoorTemp() {
+      if (state.weatherMode === 'snowy') return -2;
+      if (state.weatherMode === 'rainy') return 12;
+      return state.isNightAmbience ? 14 : 22;
+    }
+
+    function isRoomActivelyHeating(room) {
+      return state.combiEnabled &&
+        room.heatingEnabled &&
+        (state.hvacMode === 'heating' || state.hvacMode === 'auto') &&
+        room.currentTemp < room.targetTemp - 0.05;
+    }
+
+    function isRoomActivelyCooling(room) {
+      return state.acEnabled &&
+        room.heatingEnabled &&
+        (state.hvacMode === 'cooling' || state.hvacMode === 'auto') &&
+        room.currentTemp > room.targetTemp + 0.05;
+    }
+
+    function calculateSolarKw() {
+      if (state.isNightAmbience) return 0.0;
+      if (state.weatherMode === 'sunny') {
+        return round2(Math.max(1.2, Math.min(1.8, 1.55 + state.solarNoise)));
+      }
+      if (state.weatherMode === 'rainy') {
+        return round2(Math.max(0.2, Math.min(0.5, 0.35 + state.solarNoise * 0.4)));
+      }
+      return round2(Math.max(0.1, Math.min(0.3, 0.20 + state.solarNoise * 0.3)));
+    }
+
+    function calculateConsumptionBreakdown() {
+      const standby = 0.20;
+      let lightingRaw = 0.0;
+      Object.values(state.rooms).forEach(room => {
+        room.lights.forEach(light => {
+          if (!light.isOn) return;
+          const b = light.brightness / 100;
+          if (light.id === 'l1') lightingRaw += 0.45 * b;
+          else if (light.id === 'l2') lightingRaw += 0.25 * b;
+          else lightingRaw += 0.15 * b;
+        });
+      });
+
+      let hvacRaw = 0.0;
+      if (state.combiEnabled && (state.hvacMode === 'heating' || state.hvacMode === 'auto')) {
+        let anyHeating = false;
+        Object.values(state.rooms).forEach(room => {
+          if (room.heatingEnabled && room.currentTemp < room.targetTemp + 0.5) {
+            anyHeating = true;
+            hvacRaw += (Math.max(0, Math.min(16, room.targetTemp - 14.0)) / 16.0) * 0.45;
+          }
+        });
+        if (anyHeating) hvacRaw += 0.40;
+      }
+      if (state.acEnabled && (state.hvacMode === 'cooling' || state.hvacMode === 'auto')) {
+        let anyCooling = false;
+        Object.values(state.rooms).forEach(room => {
+          if (room.heatingEnabled && room.currentTemp > room.targetTemp - 0.5) {
+            anyCooling = true;
+            hvacRaw += 0.35;
+          }
+        });
+        if (anyCooling) hvacRaw += 0.45;
+      }
+
+      let gardenPoolRaw = 0.0;
+      if (state.poolHeaterEnabled) gardenPoolRaw += 0.85;
+      if (state.poolLightEnabled) gardenPoolRaw += 0.10;
+      if (effectiveGardenLightsOn()) gardenPoolRaw += 0.12;
+      if (state.irrigationEnabled) gardenPoolRaw += 0.15;
+
+      const lighting = round2(lightingRaw);
+      const hvac = round2(hvacRaw);
+      const gardenPool = round2(gardenPoolRaw);
+      const total = round2(standby + lighting + hvac + gardenPool);
+      return { standby, lighting, hvac, gardenPool, total };
+    }
+
+    function calculateEnergyKw() {
+      return calculateConsumptionBreakdown().total;
+    }
+
+    function recordEnergySample() {
+      state.consumptionHistory.push(calculateEnergyKw());
+      if (state.consumptionHistory.length > 15) state.consumptionHistory.shift();
+      state.solarHistory.push(calculateSolarKw());
+      if (state.solarHistory.length > 15) state.solarHistory.shift();
+    }
+
+    for (let i = 0; i < 12; i++) recordEnergySample();
+
+    function formatTimeNow() {
+      const d = new Date();
+      return [d.getHours(), d.getMinutes(), d.getSeconds()]
+        .map(v => String(v).padStart(2, '0'))
+        .join(':');
+    }
+
+    function addEventLog(message, icon = 'ℹ️', color = '#38bdf8') {
+      state.eventLogs.unshift({
+        time: formatTimeNow(),
+        message,
+        icon,
+        color
+      });
+      if (state.eventLogs.length > 35) state.eventLogs.pop();
+    }
+
+    addEventLog('Sistem başlatıldı — tüm sensörler aktif', '✅', '#38bdf8');
+
+    function describeRule(rule) {
+      const condText = {
+        outdoorTempAbove: `Dış sıcaklık > ${rule.threshold}°C`,
+        outdoorTempBelow: `Dış sıcaklık < ${rule.threshold}°C`,
+        gasLeak: 'Gaz kaçağı algılanırsa',
+        smokeDetected: 'Duman algılanırsa',
+        nightMode: 'Gece modunda',
+        rainyWeather: 'Yağmur başlarsa'
+      }[rule.condition];
+      const actText = {
+        closeCurtains: 'Akıllı Perdeyi kapat',
+        sirenAndCombiOff: 'Sireni çal ve Kombiyi kapat',
+        lockFrontDoor: 'Dış Kapıyı kilitle',
+        closeWindows: 'Pencereleri kapat',
+        turnOnCooling: 'Klimayı (Soğutma) aç',
+        turnOffAllLights: 'Tüm ışıkları kapat'
+      }[rule.action];
+      return `${condText} → ${actText}`;
+    }
+
+    function evaluateCustomRules() {
+      const outT = getOutdoorTemp();
+      const anyGas = Object.values(state.rooms).some(r => r.gasLeakDetected);
+      state.customRules.forEach(rule => {
+        if (!rule.enabled) {
+          state.firedRuleIds.delete(rule.id);
+          return;
+        }
+        let matched = false;
+        if (rule.condition === 'outdoorTempAbove') matched = outT > rule.threshold;
+        else if (rule.condition === 'outdoorTempBelow') matched = outT < rule.threshold;
+        else if (rule.condition === 'gasLeak') matched = anyGas;
+        else if (rule.condition === 'smokeDetected') matched = state.smokeDetected;
+        else if (rule.condition === 'nightMode') matched = state.isNightAmbience;
+        else if (rule.condition === 'rainyWeather') matched = state.weatherMode === 'rainy';
+
+        if (matched && !state.firedRuleIds.has(rule.id)) {
+          state.firedRuleIds.add(rule.id);
+          if (rule.action === 'closeCurtains') state.curtainsOpen = false;
+          else if (rule.action === 'sirenAndCombiOff') {
+            state.sirenActive = true;
+            state.combiEnabled = false;
+          } else if (rule.action === 'lockFrontDoor') {
+            state.isFrontDoorOpen = false;
+            state.isFrontDoorLocked = true;
+          } else if (rule.action === 'closeWindows') {
+            state.windowsOpen = false;
+          } else if (rule.action === 'turnOnCooling') {
+            state.acEnabled = true;
+            state.hvacMode = 'cooling';
+          } else if (rule.action === 'turnOffAllLights') {
+            Object.values(state.rooms).forEach(r => r.lights.forEach(l => { l.isOn = false; }));
+          }
+          addEventLog(`Özel Kural Tetiklendi: ${describeRule(rule)}`, '⚡', '#38bdf8');
+        } else if (!matched) {
+          state.firedRuleIds.delete(rule.id);
+        }
+      });
+    }
+
+    // --- Toast Bildirimleri ---
+    let toastTimer = null;
+    function showToast(title, msg, icon = '🔔', color = '#38bdf8', duration = 3800) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastTitle').textContent = title;
+      document.getElementById('toastTitle').style.color = color;
+      document.getElementById('toastMsg').textContent = msg;
+      document.getElementById('toastIcon').textContent = icon;
+      toast.style.borderColor = color;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
+    }
+
+    function isEmergency() {
+      return state.sirenActive || state.smokeDetected ||
+        Object.values(state.rooms).some(r => r.gasLeakDetected);
+    }
+
+    function anyLightOn() {
+      return Object.values(state.rooms).some(r => r.lights.some(l => l.isOn));
+    }
+
+    function scheduleInactivityOff(roomId) {
+      clearTimeout(inactivityTimers[roomId]);
+      if (!state.autoOffOnInactivity) return;
+      inactivityTimers[roomId] = setTimeout(() => {
+        const room = state.rooms[roomId];
+        if (!room) return;
+        const hadLight = room.lights.some(l => l.isOn);
+        if (!hadLight && !room.motionDetected) return;
+
+        room.lights.forEach(l => { l.isOn = false; });
+        room.motionDetected = false;
+        addEventLog(`Otomasyon: ${room.name} 10 sn hareketsiz — ışıklar kapatıldı`, '💡', '#94a3b8');
+        showToast(
+          'Akıllı Enerji Kuralı',
+          `${room.name} 10 sn hareketsiz kaldığı için aydınlatma kapatıldı.`,
+          '💡',
+          '#38bdf8'
+        );
+        recordEnergySample();
+        renderUI();
+      }, 10000);
+    }
+
+    function triggerEmergencyProtocol(sourceName) {
+      playSound('alert');
+      state.sirenActive = true;
+      state.combiEnabled = false;
+      state.acEnabled = false;
+      state.isFrontDoorLocked = false;
+      state.isFrontDoorOpen = true;
+      state.windowsOpen = true;
+
+      addEventLog(
+        `${sourceName}! Siren aktif, kombi ve gaz vanası otomatik kapatıldı, kapı ve pencereler açıldı.`,
+        '🚨',
+        '#ef4444'
+      );
+      showToast(
+        'ACİL DURUM PROTOKOLÜ DEVREDE',
+        `${sourceName} algılandı! Siren başlatıldı, kombi/gaz vanası kapatıldı, kapı ve pencereler açıldı.`,
+        '🚨',
+        '#ef4444',
+        6000
+      );
+    }
+
+    // =========================================================================
+    // THREE.JS SAHNE KURULUMU & DİNAMİK ATMOSFER
+    // =========================================================================
+    const canvas = document.getElementById('threeCanvas');
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+
+    const daySkyColor = new THREE.Color(0x38bdf8);
+    const rainySkyColor = new THREE.Color(0x475569);
+    const snowySkyColor = new THREE.Color(0x94a3b8);
+    const nightSkyColor = new THREE.Color(0x060b19);
+    scene.background = daySkyColor.clone();
+    scene.fog = new THREE.FogExp2(0x7dd3fc, 0.008);
+
+    const camera = new THREE.PerspectiveCamera(42, viewport.clientWidth / viewport.clientHeight, 0.4, 150);
+    const overviewCamPos = new THREE.Vector3(0, 17.5, 13.8);
+    const overviewTarget = new THREE.Vector3(0.3, 0, 0.7);
+    camera.position.copy(overviewCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2.15;
+    controls.minDistance = 4;
+    controls.maxDistance = 35;
+    controls.target.copy(overviewTarget);
+
+    // Smooth Cubic Ease-Out Kamera Geçişi
+    const camTransition = {
+      active: false,
+      startTime: 0,
+      duration: 750,
+      fromPos: new THREE.Vector3(),
+      toPos: new THREE.Vector3(),
+      fromTarget: new THREE.Vector3(),
+      toTarget: new THREE.Vector3()
+    };
+    function startCameraTransition(toPos, toTarget, duration = 750) {
+      camTransition.fromPos.copy(camera.position);
+      camTransition.fromTarget.copy(controls.target);
+      camTransition.toPos.copy(toPos);
+      camTransition.toTarget.copy(toTarget);
+      camTransition.startTime = performance.now();
+      camTransition.duration = duration;
+      camTransition.active = true;
+    }
+    controls.addEventListener('start', () => {
+      camTransition.active = false;
+    });
+
+    // Dinamik Gökyüzü Kubbesi + Güneş + Ay + Yıldızlar
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 16;
+    skyCanvas.height = 256;
+    const skyCtx = skyCanvas.getContext('2d');
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    function updateSkyTexture(topHex, midHex, botHex) {
+      const grad = skyCtx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, topHex);
+      grad.addColorStop(0.55, midHex);
+      grad.addColorStop(1, botHex);
+      skyCtx.fillStyle = grad;
+      skyCtx.fillRect(0, 0, 16, 256);
+      skyTex.needsUpdate = true;
+    }
+    updateSkyTexture('#0284c7', '#7dd3fc', '#bae6fd');
+    const skyDomeMat = new THREE.MeshBasicMaterial({
+      map: skyTex,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(68, 24, 16), skyDomeMat);
+    scene.add(skyDome);
+
+    const sunMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false });
+    const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(1.8, 20, 20), sunMat);
+    sunMesh.position.set(18, 26, -24);
+    scene.add(sunMesh);
+
+    const moonMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, fog: false });
+    const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(1.3, 20, 20), moonMat);
+    moonMesh.position.set(-18, 24, -22);
+    moonMesh.visible = false;
+    scene.add(moonMesh);
+
+    const starCount = 260;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 0.42;
+      const r = 56;
+      starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = r * Math.cos(phi) + 4;
+      starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, transparent: true, opacity: 0, fog: false });
+    const starField = new THREE.Points(starGeo, starMat);
+    scene.add(starField);
+
+    // Küresel Işıklar
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.64);
+    scene.add(ambientLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff7ed, 0.85);
+    sunLight.position.set(12, 20, 12);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.left = -16;
+    sunLight.shadow.camera.right = 16;
+    sunLight.shadow.camera.top = 14;
+    sunLight.shadow.camera.bottom = -14;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const emergencyLight = new THREE.PointLight(0xff1e1e, 0, 28);
+    emergencyLight.position.set(0, 5.4, 0);
+    scene.add(emergencyLight);
+
+    function createRadialGlowTexture(innerRgba, midRgba) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+      grad.addColorStop(0, innerRgba);
+      grad.addColorStop(0.5, midRgba);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createSolarGridTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 2;
+      for (let x = 0; x <= 256; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 128);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= 128; y += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y);
+        ctx.stroke();
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    const warmGlowTex = createRadialGlowTexture('rgba(253, 224, 71, 0.95)', 'rgba(245, 158, 11, 0.45)');
+    const purpleGlowTex = createRadialGlowTexture('rgba(168, 85, 247, 0.85)', 'rgba(59, 130, 246, 0.45)');
+    const lampHaloTex = createRadialGlowTexture('rgba(253, 224, 71, 0.9)', 'rgba(251, 191, 36, 0.28)');
+    const poolGlowTex = createRadialGlowTexture('rgba(34, 211, 238, 0.95)', 'rgba(6, 182, 212, 0.38)');
+    const solarGridTex = createSolarGridTexture();
+
+    // Tıklanabilir Hedefler (Raycasting için oda zeminleri, lambalar, dış kapı)
+    const clickableTargets = [];
+    const motionOrbs = {};
+    const roomLabelAnchors = {};
+    const roomFloorMaterials = {};
+    const windowSashPivots = [];
+    const curtainSets = [];
+    const gardenLampMats = [];
+    const gardenLampHalos = [];
+    const gardenLights = [];
+    let gasOrb = null;
+    let doorPivot = null;
+
+    // Salon Ana Avize & LED Şerit
+    const salonMainLight = new THREE.PointLight(0xffd966, 5.0, 12, 1.4);
+    salonMainLight.position.set(-0.6, 2.35, 0.1);
+    scene.add(salonMainLight);
+
+    const chandelierBulbMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 1.5,
+      roughness: 0.2
+    });
+    const salonChandelierBulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 16, 16),
+      chandelierBulbMat
+    );
+    salonChandelierBulb.position.set(-0.6, 2.35, 0.1);
+    salonChandelierBulb.userData = { interactType: 'light', roomId: 'livingRoom', lightId: 'l1' };
+    scene.add(salonChandelierBulb);
+    clickableTargets.push(salonChandelierBulb);
+
+    const salonMainBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+    const salonMainBeam = new THREE.Mesh(
+      new THREE.ConeGeometry(2.7, 2.30, 32, 1, true),
+      salonMainBeamMat
+    );
+    salonMainBeam.position.set(-0.6, 1.28, 0.1);
+    salonMainBeam.renderOrder = 3;
+    scene.add(salonMainBeam);
+
+    const salonLedLight = new THREE.PointLight(0x7c3aed, 0, 11, 1.3);
+    salonLedLight.position.set(-1.6, 1.55, -2.5);
+    scene.add(salonLedLight);
+
+    const salonLedBlueLight = new THREE.PointLight(0x3b82f6, 0, 11, 1.3);
+    salonLedBlueLight.position.set(0.8, 1.55, 2.2);
+    scene.add(salonLedBlueLight);
+
+    const ledStripMat = new THREE.MeshBasicMaterial({
+      color: 0xa855f7,
+      transparent: true,
+      opacity: 0.0
+    });
+    const salonLedStrips = [];
+    function addLedStrip(w, h, d, x, y, z) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ledStripMat);
+      strip.position.set(x, y, z);
+      strip.renderOrder = 2;
+      strip.userData = { interactType: 'light', roomId: 'livingRoom', lightId: 'l2' };
+      scene.add(strip);
+      salonLedStrips.push(strip);
+      clickableTargets.push(strip);
+    }
+    addLedStrip(0.06, 0.06, 9.1, -3.54, 1.72, 0.0);
+    addLedStrip(5.8, 0.06, 0.06, -0.6, 1.72, -4.71);
+    addLedStrip(0.06, 0.06, 9.1, 2.34, 1.72, 0.0);
+
+    const salonLedFloorGlowMat = new THREE.MeshBasicMaterial({
+      map: purpleGlowTex,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+      blending: THREE.AdditiveBlending
+    });
+    const salonLedFloorGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.8, 9.0),
+      salonLedFloorGlowMat
+    );
+    salonLedFloorGlow.rotation.x = -Math.PI / 2;
+    salonLedFloorGlow.position.set(-0.6, 0.144, 0.0);
+    salonLedFloorGlow.renderOrder = 3;
+    scene.add(salonLedFloorGlow);
+
+    const salonLedWallGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x818cf8,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+    function addWallGlow(w, h, x, y, z, rotY) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), salonLedWallGlowMat);
+      m.position.set(x, y, z);
+      m.rotation.y = rotY;
+      m.renderOrder = 1;
+      scene.add(m);
+    }
+    addWallGlow(1.85, 1.38, -2.52, 0.86, -4.73, 0);
+    addWallGlow(1.70, 1.38, 1.42, 0.86, -4.73, 0);
+    addWallGlow(8.9, 1.38, -3.56, 0.86, 0.0, Math.PI / 2);
+    addWallGlow(8.9, 1.38, 2.36, 0.86, 0.0, -Math.PI / 2);
+
+    // Oda Tavan Lambaları (3D Raycasting ile tıklanabilir!)
+    const roomLights3D = {};
+    function setupRoomLight(roomId, lightId, x, z, glowW, glowD, pointLightRef, bulbMatRef) {
+      const pt = pointLightRef || new THREE.PointLight(0xffd966, 0, 7.5, 1.4);
+      if (!pointLightRef) {
+        pt.position.set(x, 2.15, z);
+        scene.add(pt);
+      }
+
+      const bMat = bulbMatRef || new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 0.05,
+        roughness: 0.25
+      });
+      if (!bulbMatRef) {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.20, 14, 14), bMat);
+        bulb.position.set(x, 2.02, z);
+        bulb.userData = { interactType: 'light', roomId, lightId };
+        scene.add(bulb);
+        clickableTargets.push(bulb);
+      }
+
+      const glowMat = new THREE.MeshBasicMaterial({
+        map: warmGlowTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        blending: THREE.AdditiveBlending
+      });
+      const glowMesh = new THREE.Mesh(new THREE.PlaneGeometry(glowW, glowD), glowMat);
+      glowMesh.rotation.x = -Math.PI / 2;
+      glowMesh.position.set(x, 0.136, z);
+      glowMesh.renderOrder = 2;
+      glowMesh.visible = false;
+      scene.add(glowMesh);
+
+      roomLights3D[roomId] = { pt, bMat, glowMat, glowMesh };
+    }
+
+    setupRoomLight('livingRoom', 'l1', -0.6, 0.1, 5.4, 7.4, salonMainLight, chandelierBulbMat);
+    setupRoomLight('kitchen', 'k1', -5.4, 2.5, 3.0, 4.1);
+    setupRoomLight('bedroom', 'b1', 4.7, -2.2, 3.9, 4.6);
+    setupRoomLight('kidsRoom', 'c1', -5.4, -2.3, 3.0, 4.2);
+    setupRoomLight('bathroom', 'ba1', 4.7, 2.7, 3.9, 3.7);
+
+    // Mimari Materyaller
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.78 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xa47148, roughness: 0.65 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.7 });
+    const sofaMat = new THREE.MeshStandardMaterial({ color: 0xc97b63, roughness: 0.88 });
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 0.85 });
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35 });
+    const carpetMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.95 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.12,
+      depthWrite: false
+    });
+
+    function addBox(w, h, d, x, y, z, mat, parent = scene) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function addRoomFloor(id, w, d, x, z, color) {
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.85,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1
+      });
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 0.04, 0.16, d - 0.04), mat);
+      floor.position.set(x, 0, z);
+      floor.receiveShadow = true;
+      floor.userData = { interactType: 'room', roomId: id };
+      scene.add(floor);
+      clickableTargets.push(floor);
+      roomFloorMaterials[id] = { mat, baseColor: new THREE.Color(color) };
+
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      orb.position.set(x + w / 2 - 0.55, 1.62, z - d / 2 + 0.55);
+      orb.visible = false;
+      scene.add(orb);
+      motionOrbs[id] = orb;
+
+      const labelEl = document.createElement('button');
+      labelEl.className = 'room-label-3d';
+      labelEl.style.pointerEvents = 'auto';
+      labelEl.onclick = () => focusRoom(id);
+      document.getElementById('labelsLayer').appendChild(labelEl);
+      roomLabelAnchors[id] = { pos: new THREE.Vector3(x, 2.05, z), el: labelEl };
+    }
+
+    // =========================================================================
+    // 3D BAHÇE, HAVUZ, SULAMA FİSKİYELERİ VE GÜNEŞ PANELLERİ
+    // =========================================================================
+    const grassNormalColor = new THREE.Color(0x4d7c0f);
+    const grassSnowColor = new THREE.Color(0xcbd5e1);
+    const grassMat = new THREE.MeshStandardMaterial({
+      color: grassNormalColor.clone(),
+      roughness: 0.96,
+      polygonOffset: true,
+      polygonOffsetFactor: 3,
+      polygonOffsetUnits: 3
+    });
+    const lawn = new THREE.Mesh(new THREE.BoxGeometry(28, 0.12, 22), grassMat);
+    lawn.position.set(0, -0.38, 0.4);
+    lawn.receiveShadow = true;
+    scene.add(lawn);
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
+    for (let i = 0; i < 5; i++) {
+      addBox(1.50, 0.04, 0.66, -1.56, -0.30, 5.75 + i * 0.88, stoneMat);
+    }
+
+    const fenceMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.8 });
+
+    function addFenceSegment(x1, z1, x2, z2) {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      const cx = (x1 + x2) / 2;
+      const cz = (z1 + z2) / 2;
+      const angle = Math.atan2(dx, dz);
+
+      const fg = new THREE.Group();
+      fg.position.set(cx, -0.32, cz);
+      fg.rotation.y = angle;
+      addBox(0.08, 0.12, len, 0, 0.58, 0, fenceMat, fg);
+      addBox(0.08, 0.12, len, 0, 0.28, 0, fenceMat, fg);
+      const count = Math.max(2, Math.floor(len / 2.6) + 1);
+      for (let i = 0; i < count; i++) {
+        const zOff = -len / 2 + (len * i) / (count - 1);
+        addBox(0.14, 0.78, 0.14, 0, 0.39, zOff, postMat, fg);
+      }
+      scene.add(fg);
+    }
+    addFenceSegment(-13.6, -10.2, 13.6, -10.2);
+    addFenceSegment(-13.6, -10.2, -13.6, 10.8);
+    addFenceSegment(13.6, -10.2, 13.6, 10.8);
+    addFenceSegment(-13.6, 10.8, -2.55, 10.8);
+    addFenceSegment(-0.55, 10.8, 13.6, 10.8);
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.9 });
+    const foliageMat1 = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+    const foliageMat2 = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
+
+    function addTree(x, z, scale = 1.0, isPine = false) {
+      const tg = new THREE.Group();
+      tg.position.set(x, -0.32, z);
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16 * scale, 0.22 * scale, 1.3 * scale, 10),
+        trunkMat
+      );
+      trunk.position.y = 0.65 * scale;
+      trunk.castShadow = true;
+      tg.add(trunk);
+
+      if (isPine) {
+        for (let i = 0; i < 3; i++) {
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry((1.05 - i * 0.22) * scale, 1.3 * scale, 10),
+            i % 2 === 0 ? foliageMat1 : foliageMat2
+          );
+          cone.position.y = (1.5 + i * 0.72) * scale;
+          cone.castShadow = true;
+          tg.add(cone);
+        }
+      } else {
+        const crown = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.98 * scale, 1),
+          foliageMat2
+        );
+        crown.position.y = 1.8 * scale;
+        crown.castShadow = true;
+        tg.add(crown);
+      }
+      scene.add(tg);
+    }
+
+    const flowerColors = [0xf43f5e, 0xfbbf24, 0xc084fc, 0x38bdf8, 0xfb923c];
+    function addFlowerBed(x, z, w, d) {
+      addBox(w, 0.10, d, x, -0.27, z, darkWoodMat);
+      addBox(w - 0.14, 0.06, d - 0.14, x, -0.21, z, new THREE.MeshStandardMaterial({ color: 0x3f2e21 }));
+      for (let i = 0; i < 6; i++) {
+        const fx = x - w * 0.34 + (i % 3) * (w * 0.34);
+        const fz = z - d * 0.2 + Math.floor(i / 3) * (d * 0.4);
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), foliageMat1);
+        bush.position.set(fx, -0.10, fz);
+        const bloom = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 8, 8),
+          new THREE.MeshStandardMaterial({ color: flowerColors[i % flowerColors.length] })
+        );
+        bloom.position.set(fx, 0.06, fz);
+        scene.add(bush, bloom);
+      }
+    }
+
+    addFlowerBed(-0.5, -6.7, 3.2, 1.0);
+    addTree(-3.4, -7.8, 1.15, false);
+    addTree(1.8, -8.2, 1.25, true);
+    addTree(11.4, -7.6, 1.1, false);
+
+    addBox(5.2, 0.10, 3.8, 5.2, -0.27, -7.3, woodMat);
+    const poolBorderMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+    const poolWaterMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.15,
+      roughness: 0.15,
+      metalness: 0.1
+    });
+    addBox(3.6, 0.24, 2.4, 9.8, -0.20, -7.3, poolBorderMat);
+    const poolWater = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.06, 2.0), poolWaterMat);
+    poolWater.position.set(9.8, -0.07, -7.3);
+    scene.add(poolWater);
+
+    const poolUnderwaterLight = new THREE.PointLight(0x22d3ee, 0, 8.5, 1.4);
+    poolUnderwaterLight.position.set(9.8, 0.45, -7.3);
+    scene.add(poolUnderwaterLight);
+
+    const poolGlowMat = new THREE.MeshBasicMaterial({
+      map: poolGlowTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const poolGlowMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 3.4), poolGlowMat);
+    poolGlowMesh.rotation.x = -Math.PI / 2;
+    poolGlowMesh.position.set(9.8, -0.03, -7.3);
+    poolGlowMesh.visible = false;
+    scene.add(poolGlowMesh);
+
+    addBox(0.75, 0.14, 1.75, 4.2, -0.14, -7.3, sofaMat);
+    addBox(0.75, 0.14, 1.75, 6.2, -0.14, -7.3, sofaMat);
+    addBox(0.65, 0.34, 0.65, 5.2, -0.05, -7.3, darkWoodMat);
+
+    addFlowerBed(-9.3, -2.2, 1.0, 2.6);
+    addFlowerBed(-9.3, 2.5, 1.0, 2.6);
+    addTree(-11.2, -5.6, 1.2, true);
+    addTree(-11.5, 0.4, 1.05, false);
+    addTree(-11.0, 6.8, 1.15, true);
+    addTree(11.0, 6.2, 1.1, false);
+    addTree(10.8, -1.2, 1.0, true);
+    addTree(-5.2, 8.2, 0.95, false);
+
+    // Sulama Fıskiye Başlıkları ve Partikülleri
+    const sprinklerOrigins = [
+      new THREE.Vector3(-9.3, -0.08, -2.2),
+      new THREE.Vector3(-9.3, -0.08, 2.5),
+      new THREE.Vector3(-9.6, -0.25, 0.2)
+    ];
+    sprinklerOrigins.forEach(o => {
+      addBox(0.14, 0.16, 0.14, o.x, o.y, o.z, new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    });
+    const sprinklerCount = 120;
+    const sprinklerPositions = new Float32Array(sprinklerCount * 3);
+    const sprinklerMeta = [];
+    for (let i = 0; i < sprinklerCount; i++) {
+      const origin = sprinklerOrigins[i % sprinklerOrigins.length];
+      const angle = (i / sprinklerCount) * Math.PI * 2 * 3.0;
+      sprinklerMeta.push({ ox: origin.x, oz: origin.z, angle, phase: Math.random() });
+    }
+    const sprinklerGeo = new THREE.BufferGeometry();
+    sprinklerGeo.setAttribute('position', new THREE.BufferAttribute(sprinklerPositions, 3));
+    const sprinklerPoints = new THREE.Points(
+      sprinklerGeo,
+      new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.16, transparent: true, opacity: 0.9 })
+    );
+    sprinklerPoints.visible = false;
+    scene.add(sprinklerPoints);
+
+    // Güneydoğu Bahçe Solar Pergola Dizisi (Hücre dokulu)
+    const solarCellMat = new THREE.MeshStandardMaterial({
+      map: solarGridTex,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.15,
+      roughness: 0.2,
+      metalness: 0.65
+    });
+    const solarPanelGroup = new THREE.Group();
+    solarPanelGroup.position.set(10.0, -0.32, 6.4);
+    addBox(0.22, 0.95, 0.22, -0.9, 0.48, 0, new THREE.MeshStandardMaterial({ color: 0x475569 }), solarPanelGroup);
+    addBox(0.22, 0.95, 0.22, 0.9, 0.48, 0, new THREE.MeshStandardMaterial({ color: 0x475569 }), solarPanelGroup);
+    const solarPanelBoard = new THREE.Group();
+    solarPanelBoard.position.set(0, 1.0, 0);
+    solarPanelBoard.rotation.x = 0.48;
+    addBox(2.7, 0.08, 1.6, 0, 0, 0, new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }), solarPanelBoard);
+    addBox(2.5, 0.04, 1.42, 0, 0.05, 0, solarCellMat, solarPanelBoard);
+    solarPanelGroup.add(solarPanelBoard);
+    scene.add(solarPanelGroup);
+
+    // Çatı Grubu ve Çatı Üstü 4'lü Güneş Paneli Dizisi
+    const roofGroup = new THREE.Group();
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.68,
+      transparent: true,
+      opacity: 0.94
+    });
+    const roofPeakMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+    // Güney ve kuzey eğimli çatı kanatları
+    const southRoof = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.16, 6.0), roofMat);
+    southRoof.position.set(0, 2.45, 2.55);
+    southRoof.rotation.x = 0.24;
+    southRoof.castShadow = true;
+    const northRoof = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.16, 6.0), roofMat);
+    northRoof.position.set(0, 2.45, -2.55);
+    northRoof.rotation.x = -0.24;
+    northRoof.castShadow = true;
+    const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(14.9, 0.22, 0.34), roofPeakMat);
+    ridgeBeam.position.set(0, 3.16, 0);
+    roofGroup.add(southRoof, northRoof, ridgeBeam);
+
+    // Çatı üzerindeki 4 adet güneş paneli
+    for (let i = 0; i < 4; i++) {
+      const px = -4.2 + i * 2.8;
+      const pFrame = new THREE.Group();
+      pFrame.position.set(px, 2.66, 2.35);
+      pFrame.rotation.x = 0.24;
+      addBox(2.4, 0.06, 2.6, 0, 0, 0, new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }), pFrame);
+      addBox(2.2, 0.04, 2.4, 0, 0.04, 0, solarCellMat, pFrame);
+      roofGroup.add(pFrame);
+    }
+    roofGroup.visible = false;
+    scene.add(roofGroup);
+
+    // Fotosel Bahçe Direk Lambaları
+    function addGardenLamp(x, z, withLight = false) {
+      addBox(0.10, 0.72, 0.10, x, 0.04, z, new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      const bulbMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 0.0,
+        roughness: 0.25
+      });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), bulbMat);
+      bulb.position.set(x, 0.46, z);
+      scene.add(bulb);
+      gardenLampMats.push(bulbMat);
+
+      const haloMat = new THREE.MeshBasicMaterial({
+        map: lampHaloTex,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), haloMat);
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.set(x, -0.29, z);
+      halo.visible = false;
+      scene.add(halo);
+      gardenLampHalos.push({ halo, haloMat });
+
+      if (withLight) {
+        const pt = new THREE.PointLight(0xfde047, 0, 5.8, 1.5);
+        pt.position.set(x, 0.72, z);
+        scene.add(pt);
+        gardenLights.push(pt);
+      }
+    }
+    addGardenLamp(-2.65, 6.4, true);
+    addGardenLamp(-0.45, 6.4, false);
+    addGardenLamp(-2.65, 9.2, false);
+    addGardenLamp(-0.45, 9.2, true);
+    addGardenLamp(3.2, -5.6, true);
+    addGardenLamp(7.4, -5.6, false);
+
+    // =========================================================================
+    // HAVA DURUMU & MUTFAK DUMAN/GAZ PARÇACIK EFEKTLERİ
+    // =========================================================================
+    const weatherCount = 550;
+    const rainPositions = new Float32Array(weatherCount * 3);
+    const snowPositions = new Float32Array(weatherCount * 3);
+    for (let i = 0; i < weatherCount; i++) {
+      const rx = (Math.random() - 0.5) * 28;
+      const ry = Math.random() * 14;
+      const rz = (Math.random() - 0.5) * 22;
+      rainPositions[i * 3] = rx;
+      rainPositions[i * 3 + 1] = ry;
+      rainPositions[i * 3 + 2] = rz;
+      snowPositions[i * 3] = rx;
+      snowPositions[i * 3 + 1] = ry;
+      snowPositions[i * 3 + 2] = rz;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    const rainSystem = new THREE.Points(
+      rainGeo,
+      new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.14, transparent: true, opacity: 0.72 })
+    );
+    rainSystem.visible = false;
+    scene.add(rainSystem);
+
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    const snowSystem = new THREE.Points(
+      snowGeo,
+      new THREE.PointsMaterial({ color: 0xffffff, size: 0.20, transparent: true, opacity: 0.88 })
+    );
+    snowSystem.visible = false;
+    scene.add(snowSystem);
+
+    // Mutfak Duman / Gaz Kaçağı Parçacık Bulutu
+    const hazardCount = 140;
+    const hazardPositions = new Float32Array(hazardCount * 3);
+    const hazardMeta = [];
+    for (let i = 0; i < hazardCount; i++) {
+      hazardMeta.push({
+        ox: -5.2 + (Math.random() - 0.5) * 1.8,
+        oz: 3.4 + (Math.random() - 0.5) * 1.8,
+        phase: Math.random(),
+        drift: (Math.random() - 0.5) * 0.5
+      });
+    }
+    const hazardGeo = new THREE.BufferGeometry();
+    hazardGeo.setAttribute('position', new THREE.BufferAttribute(hazardPositions, 3));
+    const hazardMat = new THREE.PointsMaterial({
+      color: 0xf97316,
+      size: 0.34,
+      transparent: true,
+      opacity: 0.75
+    });
+    const hazardParticles = new THREE.Points(hazardGeo, hazardMat);
+    hazardParticles.visible = false;
+    scene.add(hazardParticles);
+
+    // =========================================================================
+    // EV MİMARİSİ VE PERDELİ PENCERELER
+    // =========================================================================
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      polygonOffset: true,
+      polygonOffsetFactor: 2,
+      polygonOffsetUnits: 2
+    });
+    addBox(14.6, 0.2, 10.4, 0, -0.20, 0, baseMat);
+
+    addRoomFloor('livingRoom', 6.16, 9.52, -0.6, 0, 0xdfd7c8);
+    addRoomFloor('kitchen', 3.36, 4.56, -5.4, 2.5, 0xeef2f6);
+    addRoomFloor('kidsRoom', 3.36, 4.76, -5.4, -2.3, 0xdbeafe);
+    addRoomFloor('bedroom', 4.36, 5.16, 4.7, -2.2, 0xe7dfd3);
+    addRoomFloor('bathroom', 4.36, 4.16, 4.7, 2.7, 0xe2e8f0);
+
+    const wh = 1.8;
+    const winFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+    const curtainFabricMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.92 });
+    const curtainRodMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.35 });
+
+    function addVentWindowWithCurtains(x, z, rotY, isNorth) {
+      const fg = new THREE.Group();
+      fg.position.set(x, 1.0, z);
+      fg.rotation.y = rotY;
+      addBox(2.0, 0.07, 0.28, 0, 0.425, 0, winFrameMat, fg);
+      addBox(2.0, 0.07, 0.28, 0, -0.425, 0, winFrameMat, fg);
+      addBox(0.07, 0.78, 0.28, -0.965, 0, 0, winFrameMat, fg);
+      addBox(0.07, 0.78, 0.28, 0.965, 0, 0, winFrameMat, fg);
+      scene.add(fg);
+
+      const pivot = new THREE.Group();
+      if (isNorth) {
+        pivot.position.set(x - 0.92, 1.0, z - 0.06);
+        pivot.rotation.y = 0;
+      } else {
+        pivot.position.set(x - 0.06, 1.0, z + 0.92);
+        pivot.rotation.y = Math.PI / 2;
+      }
+      addBox(1.84, 0.78, 0.04, 0.92, 0, 0, glassMat, pivot);
+      addBox(1.84, 0.05, 0.06, 0.92, 0.36, 0, winFrameMat, pivot);
+      addBox(1.84, 0.05, 0.06, 0.92, -0.36, 0, winFrameMat, pivot);
+      scene.add(pivot);
+      windowSashPivots.push({ pivot, baseRot: pivot.rotation.y, dir: isNorth ? 1 : -1 });
+
+      const cg = new THREE.Group();
+      cg.position.set(x, 1.0, z);
+      cg.rotation.y = rotY;
+      addBox(2.05, 0.04, 0.04, 0, 0.48, 0.17, curtainRodMat, cg);
+      const leftPanel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.88, 0.05), curtainFabricMat);
+      leftPanel.position.set(-0.82, 0, 0.17);
+      const rightPanel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.88, 0.05), curtainFabricMat);
+      rightPanel.position.set(0.82, 0, 0.17);
+      cg.add(leftPanel, rightPanel);
+      scene.add(cg);
+      curtainSets.push({ leftPanel, rightPanel });
+    }
+
+    addBox(5.47, wh, 0.25, -4.235, wh / 2, -4.9, wallMat);
+    addBox(2.0, 0.54, 0.25, -0.5, 0.27, -4.9, wallMat);
+    addBox(2.0, 0.34, 0.25, -0.5, 1.63, -4.9, wallMat);
+    addVentWindowWithCurtains(-0.5, -4.9, 0, true);
+    addBox(3.30, wh, 0.25, 2.15, wh / 2, -4.9, wallMat);
+    addBox(2.0, 0.54, 0.25, 4.8, 0.27, -4.9, wallMat);
+    addBox(2.0, 0.34, 0.25, 4.8, 1.63, -4.9, wallMat);
+    addVentWindowWithCurtains(4.8, -4.9, 0, true);
+    addBox(1.17, wh, 0.25, 6.385, wh / 2, -4.9, wallMat);
+
+    addBox(0.25, wh, 1.57, -7.1, wh / 2, -3.985, wallMat);
+    addBox(0.25, 0.54, 2.0, -7.1, 0.27, -2.2, wallMat);
+    addBox(0.25, 0.34, 2.0, -7.1, 1.63, -2.2, wallMat);
+    addVentWindowWithCurtains(-7.1, -2.2, Math.PI / 2, false);
+    addBox(0.25, wh, 2.70, -7.1, wh / 2, 0.15, wallMat);
+    addBox(0.25, 0.54, 2.0, -7.1, 0.27, 2.5, wallMat);
+    addBox(0.25, 0.34, 2.0, -7.1, 1.63, 2.5, wallMat);
+    addVentWindowWithCurtains(-7.1, 2.5, Math.PI / 2, false);
+    addBox(0.25, wh, 1.27, -7.1, wh / 2, 4.135, wallMat);
+
+    addBox(0.25, wh, 9.54, 7.1, wh / 2, 0, wallMat);
+    addBox(4.905, wh, 0.25, -4.7725, wh / 2, 4.9, wallMat);
+    addBox(8.005, wh, 0.25, 3.2225, wh / 2, 4.9, wallMat);
+
+    addBox(0.2, wh, 3.16, -3.7, wh / 2, -3.19, wallMat);
+    addBox(0.2, wh, 2.20, -3.7, wh / 2, 0.20, wallMat);
+    addBox(0.2, wh, 2.36, -3.7, wh / 2, 3.59, wallMat);
+    addBox(0.2, wh, 3.36, 2.5, wh / 2, -3.09, wallMat);
+    addBox(0.2, wh, 1.80, 2.5, wh / 2, 0.40, wallMat);
+    addBox(0.2, wh, 2.16, 2.5, wh / 2, 3.69, wallMat);
+    addBox(3.16, wh, 0.2, -5.38, wh / 2, 0.1, wallMat);
+    addBox(4.36, wh, 0.2, 4.78, wh / 2, 0.5, wallMat);
+
+    function addInteriorDoor(x, z, rotY) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      addBox(0.95, 1.65, 0.08, 0.47, 0.92, 0, woodMat, g);
+      scene.add(g);
+    }
+    addInteriorDoor(-3.7, -1.55, 0.45);
+    addInteriorDoor(-3.7, 1.45, -0.45);
+    addInteriorDoor(2.5, -1.35, 2.6);
+    addInteriorDoor(2.5, 1.55, -2.6);
+
+    // Dış Kapı (Doğrudan Raycasting ile tıklanabilir!)
+    doorPivot = new THREE.Group();
+    doorPivot.position.set(-2.30, 0, 4.9);
+    const frontDoorLeaf = addBox(1.48, 1.72, 0.14, 0.74, 0.90, 0, woodMat, doorPivot);
+    frontDoorLeaf.userData = { interactType: 'frontDoor' };
+    clickableTargets.push(frontDoorLeaf);
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 });
+    const frontDoorHandle = addBox(0.14, 0.06, 0.22, 1.28, 0.90, 0, handleMat, doorPivot);
+    frontDoorHandle.userData = { interactType: 'frontDoor' };
+    clickableTargets.push(frontDoorHandle);
+    scene.add(doorPivot);
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x3b2f2f });
+    const art1 = new THREE.MeshStandardMaterial({ color: 0x38bdf8 });
+    const art2 = new THREE.MeshStandardMaterial({ color: 0xf97316 });
+    const art3 = new THREE.MeshStandardMaterial({ color: 0x10b981 });
+    function addPainting(x, z, rotY, artMat) {
+      const pg = new THREE.Group();
+      pg.position.set(x, 1.15, z);
+      pg.rotation.y = rotY;
+      addBox(0.9, 0.65, 0.05, 0, 0, 0, frameMat, pg);
+      addBox(0.76, 0.52, 0.03, 0, 0, 0.035, artMat, pg);
+      scene.add(pg);
+    }
+    addPainting(-3.55, -0.4, Math.PI / 2, art1);
+    addPainting(6.93, -2.2, -Math.PI / 2, art2);
+    addPainting(-5.4, -4.73, 0, art3);
+
+    const doorSensorMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+    const doorSensorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.15, 0.16),
+      doorSensorMat
+    );
+    doorSensorMesh.position.set(-1.56, 1.88, 4.78);
+    scene.add(doorSensorMesh);
+
+    const doorSensorBeamMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+    const doorSensorBeam = new THREE.Mesh(
+      new THREE.ConeGeometry(0.76, 1.40, 24, 1, true),
+      doorSensorBeamMat
+    );
+    doorSensorBeam.position.set(-1.56, 1.08, 5.55);
+    scene.add(doorSensorBeam);
+
+    // 3D Yabancı / Hırsız Figürü
+    const intruderGroup = new THREE.Group();
+    const intruderBodyMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+    const intruderAccentMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d });
+    const intruderMaskMat = new THREE.MeshStandardMaterial({ color: 0xfde047 });
+
+    const intruderLeftLeg = addBox(0.15, 0.55, 0.15, -0.10, 0.36, 0, intruderBodyMat, intruderGroup);
+    const intruderRightLeg = addBox(0.15, 0.55, 0.15, 0.10, 0.36, 0, intruderBodyMat, intruderGroup);
+    addBox(0.42, 0.56, 0.24, 0, 0.90, 0, intruderAccentMat, intruderGroup);
+    addBox(0.12, 0.46, 0.14, -0.28, 0.88, 0, intruderBodyMat, intruderGroup);
+    addBox(0.12, 0.46, 0.14, 0.28, 0.88, 0, intruderBodyMat, intruderGroup);
+    const intruderHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), intruderBodyMat);
+    intruderHead.position.y = 1.35;
+    const intruderVisor = addBox(0.24, 0.08, 0.14, 0, 1.36, -0.12, intruderMaskMat, intruderGroup);
+    intruderVisor.castShadow = false;
+    intruderGroup.add(intruderHead);
+    intruderGroup.position.set(-1.56, -0.28, 9.2);
+    intruderGroup.visible = false;
+    scene.add(intruderGroup);
+
+    let intruderActive = false;
+    let intruderProgress = 0;
+
+    function addPerson(x, z, shirtColor, hairColor = 0x292524) {
+      const pg = new THREE.Group();
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
+      const hairMat = new THREE.MeshStandardMaterial({ color: hairColor });
+
+      addBox(0.14, 0.55, 0.14, -0.09, 0.36, 0, pantsMat, pg);
+      addBox(0.14, 0.55, 0.14, 0.09, 0.36, 0, pantsMat, pg);
+      addBox(0.38, 0.52, 0.22, 0, 0.90, 0, shirtMat, pg);
+      addBox(0.11, 0.46, 0.12, -0.26, 0.88, 0, shirtMat, pg);
+      addBox(0.11, 0.46, 0.12, 0.26, 0.88, 0, shirtMat, pg);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), skinMat);
+      head.position.y = 1.32;
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+      hair.position.y = 1.34;
+      pg.add(head, hair);
+
+      pg.position.set(x, 0, z);
+      scene.add(pg);
+      return pg;
+    }
+    addPerson(0.3, -0.4, 0x3b82f6, 0x1c1917);
+    addPerson(-4.8, 2.2, 0xec4899, 0x78350f);
+
+    // Mobilyalar
+    const plantMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+    const cushionMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.9 });
+
+    addBox(3.0, 0.04, 3.6, -0.5, 0.105, -0.4, carpetMat);
+    addBox(0.95, 0.4, 2.8, 1.0, 0.28, -0.4, sofaMat);
+    addBox(0.25, 0.75, 2.8, 1.38, 0.48, -0.4, sofaMat);
+    addBox(0.3, 0.25, 0.45, 1.15, 0.55, -1.3, cushionMat);
+    addBox(0.3, 0.25, 0.45, 1.15, 0.55, 0.5, cushionMat);
+    addBox(0.8, 0.4, 0.8, -0.4, 0.28, 1.1, sofaMat);
+    addBox(0.8, 0.7, 0.2, -0.4, 0.45, 1.45, sofaMat);
+    addBox(0.8, 0.38, 1.3, -0.5, 0.29, -0.4, woodMat);
+    addBox(0.24, 0.25, 0.24, -0.5, 0.61, -0.4, plantMat);
+    addBox(0.45, 0.55, 2.2, -2.9, 0.36, -0.4, darkWoodMat);
+    addBox(0.08, 0.85, 1.5, -3.0, 1.07, -0.4, new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    addBox(0.15, 1.4, 0.15, -2.9, 0.78, -2.1, darkWoodMat);
+    addBox(0.35, 0.3, 0.35, -2.9, 1.54, -2.1, new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+    addBox(1.5, 0.08, 1.5, -0.5, 0.68, 3.0, woodMat);
+    addBox(0.2, 0.60, 0.2, -0.5, 0.38, 3.0, darkWoodMat);
+    addBox(0.3, 0.03, 0.3, -0.5, 0.74, 2.55, tileMat);
+    addBox(0.3, 0.03, 0.3, -0.5, 0.74, 3.45, tileMat);
+    addBox(0.45, 0.45, 0.45, -0.5, 0.31, 2.05, cushionMat);
+    addBox(0.45, 0.45, 0.45, -0.5, 0.31, 3.95, cushionMat);
+    addBox(0.45, 0.45, 0.45, -1.45, 0.31, 3.0, cushionMat);
+    addBox(0.45, 0.45, 0.45, 0.45, 0.31, 3.0, cushionMat);
+
+    addBox(0.75, 0.76, 3.6, -6.36, 0.46, 2.5, woodMat);
+    addBox(0.78, 0.06, 3.6, -6.36, 0.87, 2.5, tileMat);
+    addBox(0.55, 0.04, 0.75, -6.36, 0.92, 2.5, new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+    addBox(0.80, 1.50, 0.80, -6.36, 0.83, 0.85, tileMat);
+    addBox(0.85, 0.80, 0.9, -5.2, 0.48, 4.28, tileMat);
+    const burnerMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+    addBox(0.22, 0.03, 0.22, -5.38, 0.905, 4.10, burnerMat);
+    addBox(0.22, 0.03, 0.22, -5.02, 0.905, 4.10, burnerMat);
+    addBox(0.22, 0.03, 0.22, -5.38, 0.905, 4.46, burnerMat);
+    addBox(0.22, 0.03, 0.22, -5.02, 0.905, 4.46, burnerMat);
+    addBox(0.4, 0.52, 0.4, -4.6, 0.34, 2.0, darkWoodMat);
+    addBox(0.4, 0.52, 0.4, -4.6, 0.34, 3.0, darkWoodMat);
+    gasOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xf97316 })
+    );
+    gasOrb.position.set(-5.2, 1.42, 4.28);
+    gasOrb.visible = false;
+    scene.add(gasOrb);
+
+    addBox(2.8, 0.04, 3.2, 5.1, 0.105, -2.2, carpetMat);
+    addBox(2.4, 0.45, 2.0, 5.4, 0.33, -2.2, bedMat);
+    addBox(0.45, 0.18, 0.7, 6.2, 0.64, -2.65, sofaMat);
+    addBox(0.45, 0.18, 0.7, 6.2, 0.64, -1.75, sofaMat);
+    addBox(0.2, 0.75, 2.0, 6.62, 0.50, -2.2, darkWoodMat);
+    addBox(0.5, 0.45, 0.5, 6.4, 0.31, -3.6, woodMat);
+    addBox(0.22, 0.25, 0.22, 6.4, 0.67, -3.6, new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+    addBox(0.5, 0.45, 0.5, 6.4, 0.31, -0.8, woodMat);
+    addBox(0.22, 0.25, 0.22, 6.4, 0.67, -0.8, new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+    addBox(0.65, 1.56, 1.8, 3.2, 0.86, -3.8, darkWoodMat);
+
+    addBox(2.2, 0.04, 2.4, -5.4, 0.105, -2.4, new THREE.MeshStandardMaterial({ color: 0x60a5fa }));
+    addBox(1.8, 0.4, 1.0, -5.8, 0.31, -3.8, bedMat);
+    addBox(0.4, 0.15, 0.7, -6.4, 0.59, -3.8, sofaMat);
+    addBox(1.2, 0.62, 0.6, -4.6, 0.40, -1.2, woodMat);
+    addBox(0.45, 0.42, 0.45, -4.6, 0.30, -1.8, cushionMat);
+
+    addBox(1.0, 0.48, 2.2, 6.3, 0.33, 3.4, tileMat);
+    addBox(0.8, 0.04, 1.9, 6.3, 0.59, 3.4, glassMat);
+    addBox(0.5, 0.45, 0.6, 4.8, 0.31, 4.2, tileMat);
+    addBox(1.2, 0.68, 0.6, 3.5, 0.42, 4.3, woodMat);
+
+    // --- Kamera Odaklama & Sıfırlama ---
+    function focusRoom(roomId) {
+      playSound('click');
+      state.selectedRoom = roomId;
+      state.isOverview = false;
+      if (roomId === 'garden') {
+        startCameraTransition(
+          new THREE.Vector3(...gardenCamPreset.camPos),
+          new THREE.Vector3(...gardenCamPreset.target)
+        );
+      } else {
+        const r = state.rooms[roomId];
+        startCameraTransition(
+          new THREE.Vector3(...r.camPos),
+          new THREE.Vector3(...r.target)
+        );
+      }
+      renderUI();
+    }
+
+    function resetCamera() {
+      playSound('click');
+      state.isOverview = true;
+      startCameraTransition(overviewCamPos, overviewTarget, 780);
+      renderUI();
+    }
+
+    document.getElementById('resetCameraBtn').addEventListener('click', resetCamera);
+    document.getElementById('dayNightBtn').addEventListener('click', () => window.toggleDayNightMode());
+    document.getElementById('heatmapBtn').addEventListener('click', () => window.toggleHeatmapMode());
+    document.getElementById('roofToggleBtn').addEventListener('click', () => window.toggleRoof());
+    document.getElementById('soundToggleBtn').addEventListener('click', () => window.toggleSound());
+    document.getElementById('weatherSunnyBtn').addEventListener('click', () => window.setWeather('sunny'));
+    document.getElementById('weatherRainyBtn').addEventListener('click', () => window.setWeather('rainy'));
+    document.getElementById('weatherSnowyBtn').addEventListener('click', () => window.setWeather('snowy'));
+
+    // Doğrudan 3D Raycasting Etkileşimi (Oda, Lamba, Dış Kapı)
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableTargets);
+      canvas.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return;
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableTargets);
+      if (!hits.length) return;
+      const data = hits[0].object.userData;
+      if (data.interactType === 'light') {
+        window.toggleLight(data.roomId, data.lightId);
+      } else if (data.interactType === 'frontDoor') {
+        window.toggleDoorOpen();
+      } else if (data.interactType === 'room') {
+        focusRoom(data.roomId);
+      }
+    });
+
+    const coolColor = new THREE.Color(0x38bdf8);
+    const midColor = new THREE.Color(0xfbbf24);
+    const hotColor = new THREE.Color(0xef4444);
+    function getThermalColor(temp) {
+      if (temp <= 20.0) return coolColor.clone();
+      if (temp <= 22.0) return coolColor.clone().lerp(midColor, (temp - 20.0) / 2.0);
+      return midColor.clone().lerp(hotColor, Math.min(1.0, (temp - 22.0) / 2.5));
+    }
+
+    const visualState = {
+      emergencyBlend: 0,
+      nightBlend: 0,
+      heatmapBlend: 0,
+      windowOpenBlend: 0,
+      curtainOpenBlend: 1,
+      gardenLightsBlend: 0,
+      poolLightBlend: 0,
+      snowGrassBlend: 0,
+      ledLevel: 0,
+      roomLightLevels: {
+        livingRoom: 0.85,
+        kitchen: 0,
+        bedroom: 0,
+        kidsRoom: 0,
+        bathroom: 0
+      }
+    };
+
+    function resizeRenderer() {
+      const w = Math.max(100, viewport.clientWidth);
+      const h = Math.max(100, viewport.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    function syncAtmosphereColors() {
+      if (state.isNightAmbience) {
+        updateSkyTexture('#020617', '#0f172a', '#1e293b');
+      } else if (state.weatherMode === 'rainy') {
+        updateSkyTexture('#334155', '#475569', '#64748b');
+      } else if (state.weatherMode === 'snowy') {
+        updateSkyTexture('#64748b', '#94a3b8', '#cbd5e1');
+      } else {
+        updateSkyTexture('#0284c7', '#38bdf8', '#bae6fd');
+      }
+      sunMesh.visible = !state.isNightAmbience && state.weatherMode === 'sunny';
+      moonMesh.visible = state.isNightAmbience;
+      roofGroup.visible = state.showRoof;
+    }
+
+    function syncHUDState() {
+      Object.keys(motionOrbs).forEach(id => {
+        motionOrbs[id].visible = state.rooms[id].motionDetected;
+      });
+      if (gasOrb) gasOrb.visible = state.rooms.kitchen.gasLeakDetected;
+
+      const emergency = isEmergency();
+      viewport.classList.toggle('emergency', emergency);
+      const hudBadge = document.getElementById('hudBadge');
+      hudBadge.classList.toggle('emergency', emergency);
+      hudBadge.textContent = emergency
+        ? '🚨 ACİL DURUM ALARM MODU AKTİF'
+        : `🦅 3D Dijital İkiz • Dış: ${getOutdoorTemp()}°C`;
+
+      const dnBtn = document.getElementById('dayNightBtn');
+      dnBtn.textContent = state.isNightAmbience ? '🌙 Gece' : '☀️ Gündüz';
+      dnBtn.classList.toggle('active-indigo', state.isNightAmbience);
+
+      const hmBtn = document.getElementById('heatmapBtn');
+      hmBtn.classList.toggle('active-orange', state.isHeatmapMode);
+      document.getElementById('heatmapLegend').classList.toggle('show', state.isHeatmapMode);
+
+      const roofBtn = document.getElementById('roofToggleBtn');
+      roofBtn.textContent = state.showRoof ? '🏠 Çatıyı Gizle' : '🏠 Çatıyı Göster';
+      roofBtn.classList.toggle('active-blue', state.showRoof);
+
+      const sndBtn = document.getElementById('soundToggleBtn');
+      sndBtn.textContent = state.soundEnabled ? '🔊 Ses Açık' : '🔇 Sessiz';
+      sndBtn.classList.toggle('active-teal', state.soundEnabled);
+
+      document.getElementById('weatherSunnyBtn').className =
+        `weather-btn ${state.weatherMode === 'sunny' ? 'active-sun' : ''}`;
+      document.getElementById('weatherRainyBtn').className =
+        `weather-btn ${state.weatherMode === 'rainy' ? 'active' : ''}`;
+      document.getElementById('weatherSnowyBtn').className =
+        `weather-btn ${state.weatherMode === 'snowy' ? 'active' : ''}`;
+
+      const layout = document.getElementById('mainLayout');
+      layout.classList.toggle('left-collapsed', !state.leftPanelOpen);
+      layout.classList.toggle('right-collapsed', !state.rightPanelOpen);
+      document.getElementById('leftPanel').classList.toggle('collapsed', !state.leftPanelOpen);
+      document.getElementById('rightPanel').classList.toggle('collapsed', !state.rightPanelOpen);
+      document.getElementById('expandLeftBtn').classList.toggle('show', !state.leftPanelOpen);
+      document.getElementById('expandRightBtn').classList.toggle('show', !state.rightPanelOpen);
+
+      syncAtmosphereColors();
+    }
+
+    // KESİN KISIT: Mini Kumanda bileşeni olduğu gibi korunmuştur.
+    function renderMiniRemote() {
+      const container = document.getElementById('miniRemote');
+      if (!state.miniRemoteExpanded) {
+        container.innerHTML = `
+          <button class="mini-remote-toggle" type="button" onclick="window.toggleMiniRemote()">
+            🎛️ Mini Kumanda ▲
+          </button>
+        `;
+        return;
+      }
+
+      const lightsOn = anyLightOn();
+      const doorOpenOrUnlocked = state.isFrontDoorOpen || !state.isFrontDoorLocked;
+      const emergency = isEmergency();
+      container.innerHTML = `
+        <div class="mini-remote-box">
+          <div class="mini-remote-header">
+            <span>🎛️ Mini Kumanda</span>
+            <button class="mini-collapse-btn" type="button" onclick="window.toggleMiniRemote()">▼</button>
+          </div>
+          <div class="mini-remote-grid">
+            <button class="mini-btn ${lightsOn ? 'on-amber' : ''}" type="button" onclick="window.toggleAllLights()">
+              💡 Tüm Işıklar
+            </button>
+            <button class="mini-btn ${doorOpenOrUnlocked ? 'on-blue' : ''}" type="button" onclick="window.toggleQuickFrontDoor()">
+              ${state.isFrontDoorLocked ? '🔒' : '🚪'} Dış Kapı
+            </button>
+            <button class="mini-btn ${state.combiEnabled ? 'on-amber' : ''}" type="button" onclick="window.toggleCombi()">
+              🔥 Ana Kombi
+            </button>
+            <button class="mini-btn" type="button" onclick="window.activateAwayMode()">
+              🚪 Evden Çıkış
+            </button>
+            <button class="mini-btn" type="button" onclick="window.activateNightMode()">
+              🌙 Gece Modu
+            </button>
+            <button class="mini-btn ${state.isNightAmbience ? 'on-indigo' : ''}" type="button" onclick="window.toggleDayNightMode()">
+              ${state.isNightAmbience ? '🌙' : '☀️'} Gündüz/Gece
+            </button>
+            <button class="mini-btn ${state.isHeatmapMode ? 'on-orange' : ''}" type="button" onclick="window.toggleHeatmapMode()">
+              🌡️ Isı Haritası
+            </button>
+            <button class="mini-btn ${state.curtainsOpen ? 'on-blue' : ''}" type="button" onclick="window.toggleCurtains()">
+              🪟 Akıllı Perde
+            </button>
+            <button class="mini-btn ${intruderActive ? 'on-red' : ''}" type="button" onclick="window.runIntruderTest()">
+              🕵️ Yabancı Giriş
+            </button>
+            <button class="mini-btn ${emergency ? 'on-red' : ''}" type="button" onclick="window.silenceAllAlarms()">
+              🔕 Sustur/Sıfırla
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function drawDualSeriesCanvas(canvasId, consumptionArr, solarArr, consColor) {
+      const c = document.getElementById(canvasId);
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      const w = c.width;
+      const h = c.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.5);
+      ctx.lineTo(w, h * 0.5);
+      ctx.stroke();
+
+      const maxVal = Math.max(4.5, ...consumptionArr, ...solarArr);
+      const drawSeries = (arr, stroke) => {
+        if (arr.length < 2) return;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        arr.forEach((v, i) => {
+          const x = (i / (arr.length - 1)) * (w - 10) + 5;
+          const y = h - 6 - (Math.min(1, v / maxVal) * (h - 12));
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      };
+
+      drawSeries(solarArr, '#4ade80');
+      drawSeries(consumptionArr, consColor);
+    }
+
+    function renderEnergyWidget() {
+      const kw = calculateEnergyKw();
+      const solar = calculateSolarKw();
+      // Ekranda gösterilen yuvarlanmış değerler üzerinden net tutarlı hesaplanır
+      const net = Math.max(0, round2(kw - solar));
+      const costTl = net * 24 * 2.60;
+      const pct = Math.min(100, (kw / MAX_ENERGY_KW) * 100);
+
+      let statusText = 'Ekonomik';
+      let statusColor = '#10b981';
+      if (net >= 2.6) {
+        statusText = 'Yüksek';
+        statusColor = '#ef4444';
+      } else if (net >= 1.2) {
+        statusText = 'Orta';
+        statusColor = '#f59e0b';
+      }
+
+      document.getElementById('energyWidget').innerHTML = `
+        <div class="energy-card" onclick="window.openEnergyModal()" title="Enerji kırılımı ve 24 saatlik grafik için tıkla">
+          <div class="energy-header">
+            <strong style="font-size:12px;">⚡ Enerji & Solar</strong>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <span class="energy-badge" style="color:${statusColor};background:${statusColor}22;">
+                ${statusText}
+              </span>
+              <span style="color:#38bdf8;font-size:10.5px;font-weight:700;">Detay ›</span>
+            </div>
+          </div>
+          <div class="energy-stats">
+            <span>Tüketim: <strong>${kw.toFixed(2)} kW</strong></span>
+            <span style="color:#4ade80;text-align:right;">Solar: <strong>+${solar.toFixed(2)} kW</strong></span>
+            <span style="color:#38bdf8;">Net: <strong>${net.toFixed(2)} kW</strong></span>
+            <span style="color:#cbd5e1;text-align:right;">~${costTl.toFixed(1)} ₺/gün</span>
+          </div>
+          <div class="energy-bar-track">
+            <div class="energy-bar-fill" style="width:${pct.toFixed(1)}%;background:${statusColor};"></div>
+          </div>
+          <canvas id="energyChartCanvas" width="280" height="44"></canvas>
+        </div>
+      `;
+      drawDualSeriesCanvas('energyChartCanvas', state.consumptionHistory, state.solarHistory, statusColor);
+
+      if (state.energyModalOpen) renderEnergyModalBody();
+    }
+
+    function renderEnergyModalBody() {
+      const bd = calculateConsumptionBreakdown();
+      const total = Math.max(0.01, bd.total);
+      const rows = [
+        { label: 'Kombi / Klima (HVAC)', val: bd.hvac, color: '#f59e0b' },
+        { label: 'Aydınlatma', val: bd.lighting, color: '#fde047' },
+        { label: 'Havuz & Bahçe', val: bd.gardenPool, color: '#38bdf8' },
+        { label: 'Bekleme (Standby)', val: bd.standby, color: '#94a3b8' }
+      ];
+
+      const factor = state.weatherMode === 'sunny' ? 1.0 : (state.weatherMode === 'rainy' ? 0.28 : 0.16);
+      const hourlySolar = Array.from({ length: 24 }, (_, h) => {
+        if (h < 6 || h > 19) return 0;
+        return round2(Math.sin(((h - 6) / 13) * Math.PI) * 1.75 * factor);
+      });
+      const hourlyCons = Array.from({ length: 24 }, (_, h) => {
+        const evening = (h >= 18 && h <= 23) ? 0.55 : 0;
+        const night = (h >= 1 && h <= 5) ? -0.35 : 0;
+        return round2(Math.max(0.2, Math.min(5.0, bd.total + evening + night + Math.sin(h * 0.55) * 0.18)));
+      });
+
+      document.getElementById('energyBreakdownBody').innerHTML = rows.map(r => {
+        const pct = Math.round((r.val / total) * 100);
+        return `
+          <div class="breakdown-row">
+            <div class="breakdown-label">
+              <span style="color:#cbd5e1;">${r.label}</span>
+              <strong style="color:${r.color};">${r.val.toFixed(2)} kW (${pct}%)</strong>
+            </div>
+            <div class="breakdown-track">
+              <div class="breakdown-fill" style="width:${pct}%;background:${r.color};"></div>
+            </div>
+          </div>
+        `;
+      }).join('') + `
+        <div style="margin-top:10px;font-size:12px;font-weight:600;color:#cbd5e1;">
+          24 Saatlik Solar Üretim (Yeşil) & Tüketim (Turuncu)
+        </div>
+        <canvas id="energy24hCanvas" width="420" height="120"></canvas>
+        <div class="row" style="margin-top:4px;font-size:10px;color:#94a3b8;">
+          <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span>
+        </div>
+      `;
+      drawDualSeriesCanvas('energy24hCanvas', hourlyCons, hourlySolar, '#f59e0b');
+    }
+
+    // --- UI Çizimi ---
+    function renderUI() {
+      document.getElementById('roomChips').innerHTML = Object.values(state.rooms).map(r => `
+        <button class="chip ${state.selectedRoom === r.id && !state.isOverview ? 'active' : ''}"
+                onclick="window.selectRoom('${r.id}')">${r.name}</button>
+      `).join('') + `
+        <button class="chip ${state.selectedRoom === 'garden' ? 'active-garden' : ''}"
+                onclick="window.selectRoom('garden')">🌿 Bahçe</button>
+      `;
+
+      let html = '';
+      if (state.selectedRoom === 'garden') {
+        const gLightsOn = effectiveGardenLightsOn();
+        html = `
+          <div class="card">
+            <div class="row">
+              <div>
+                <strong style="font-size:12.5px;">🚿 Akıllı Sulama Sistemi</strong>
+                <div class="sub" style="color:${state.irrigationEnabled ? '#38bdf8' : '#94a3b8'}">
+                  ${state.irrigationEnabled ? 'Fıskiyeler Aktif (Çim & Bitkiler)' : 'Beklemede'}
+                </div>
+              </div>
+              <div class="switch cyan ${state.irrigationEnabled ? 'on' : ''}" onclick="window.toggleIrrigation()"></div>
+            </div>
+            ${state.weatherMode === 'rainy' ? '<div class="sub" style="color:#7dd3fc;margin-top:5px;">Yağmurlu havada su tasarrufu için sulama kapalıdır.</div>' : ''}
+          </div>
+
+          <div class="card">
+            <strong style="font-size:12.5px;">🏊 Havuz Kontrolü</strong>
+            <div class="sub" style="color:#67e8f9;font-weight:600;margin-bottom:6px;">Su Sıcaklığı: <span id="poolTempLabel">${state.poolTemp.toFixed(1)}</span>°C</div>
+            <div class="row" style="margin-bottom:6px;">
+              <span style="font-size:11.5px;">🔥 Havuz Isıtıcısı (28.0°C)</span>
+              <div class="switch ${state.poolHeaterEnabled ? 'on' : ''}" onclick="window.togglePoolHeater()"></div>
+            </div>
+            <div class="row">
+              <span style="font-size:11.5px;">💠 Havuz Su Altı Aydınlatma</span>
+              <div class="switch cyan ${state.poolLightEnabled ? 'on' : ''}" onclick="window.togglePoolLight()"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <strong style="font-size:12.5px;">💡 Bahçe Aydınlatması</strong>
+            <div class="sub" style="color:${gLightsOn ? '#fbbf24' : '#94a3b8'}">
+              ${state.gardenLightsAuto
+                ? (gLightsOn ? 'Fotosel: Gece Aktif (Yanıyor)' : 'Fotosel: Gündüz (Kapalı)')
+                : (gLightsOn ? 'Manuel: Açık' : 'Manuel: Kapalı')}
+            </div>
+            <div class="scenario-grid">
+              <button class="btn ${state.gardenLightsAuto ? 'primary' : ''}" onclick="window.setGardenLightsAuto(true)">Otomatik (Fotosel)</button>
+              <button class="btn ${!state.gardenLightsAuto ? 'orange' : ''}" onclick="window.setGardenLightsAuto(false)">Manuel</button>
+            </div>
+            ${!state.gardenLightsAuto ? `
+              <div class="row" style="margin-top:8px;">
+                <span style="font-size:11.5px;">Bahçe Lambaları</span>
+                <div class="switch ${state.gardenLightsManualOn ? 'on' : ''}" onclick="window.toggleGardenLightsManual()"></div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      } else {
+        const room = state.rooms[state.selectedRoom];
+        const heating = isRoomActivelyHeating(room);
+        const cooling = isRoomActivelyCooling(room);
+        const standby = !state.combiEnabled && !state.acEnabled && room.heatingEnabled;
+
+        let statusHtml = `<span class="status-pill passive">Dış Ortama Pasif (${getOutdoorTemp()}°C)</span>`;
+        if (heating) statusHtml = `<span class="status-pill heat">Isıtıyor</span>`;
+        else if (cooling) statusHtml = `<span class="status-pill cool">Soğutuyor</span>`;
+        else if (standby) statusHtml = `<span class="status-pill standby">Kombi Kapalı (Beklemede)</span>`;
+
+        html = `
+          <div class="card">
+            <div class="row">
+              <div>
+                <strong style="font-size:12.5px;">🌡️ ${room.name} Termostatı</strong>
+                <div>${statusHtml}</div>
+                <div class="sub">Ölçülen: <span id="roomCurrentTempLabel">${room.currentTemp.toFixed(1)}</span>°C • Hedef: <span id="roomTargetLabel">${room.targetTemp.toFixed(1)}</span>°C</div>
+              </div>
+              <div class="switch ${cooling ? 'cyan' : ''} ${room.heatingEnabled ? 'on' : ''}" onclick="window.toggleRoomHeating('${room.id}')"></div>
+            </div>
+            <input class="${cooling ? 'cyan' : ''}" type="range" min="15" max="30" step="0.5" value="${room.targetTemp}"
+                   oninput="window.setRoomTemp('${room.id}', this.value)" />
+          </div>
+
+          <div class="card">
+            <div class="row">
+              <div>
+                <strong style="font-size:12.5px;">📡 Hareket Sensörü</strong>
+                <div class="sub" style="color:${room.motionDetected ? '#34d399' : '#94a3b8'}">
+                  ${room.motionDetected ? 'Hareket Algılandı' : 'Hareket Yok'}
+                </div>
+              </div>
+              <button class="btn ${room.motionDetected ? 'green' : ''}" onclick="window.toggleMotion('${room.id}')">
+                ${room.motionDetected ? 'Sıfırla' : 'Tetikle'}
+              </button>
+            </div>
+          </div>
+        `;
+
+        if (room.lights.length) {
+          html += `<div class="card"><strong style="font-size:12.5px;">💡 Aydınlatma Kontrolleri</strong>`;
+          room.lights.forEach(l => {
+            const isAmbient = l.id === 'l2';
+            html += `
+              <div style="margin-top:8px;">
+                <div class="row">
+                  <span style="font-size:11.5px;color:${l.isOn ? '#f8fafc' : '#64748b'};">${l.label} (<span id="lightLabel_${l.id}">${l.brightness}</span>%)</span>
+                  <div class="switch ${l.isOn ? 'on' : ''} ${isAmbient ? 'ambient' : ''}" onclick="window.toggleLight('${room.id}', '${l.id}')"></div>
+                </div>
+                <div class="light-slider-row ${l.isOn ? '' : 'disabled'}">
+                  <input class="${isAmbient ? 'ambient' : ''}" type="range" min="10" max="100" value="${l.brightness}"
+                         ${l.isOn ? '' : 'disabled'}
+                         oninput="window.setBrightness('${room.id}', '${l.id}', this.value)" />
+                </div>
+              </div>
+            `;
+          });
+          html += `</div>`;
+        }
+
+        if (room.hasGasSensor) {
+          html += `
+            <div class="card ${room.gasLeakDetected ? 'alert-orange' : ''}">
+              <div class="row">
+                <div>
+                  <strong style="font-size:12.5px;">🔥 Doğal Gaz Kaçak Sensörü</strong>
+                  <div class="sub" style="color:${room.gasLeakDetected ? '#fdba74' : '#94a3b8'}">
+                    ${room.gasLeakDetected ? 'TEHLİKE: Gaz Sızıntısı!' : 'Normal Seviye'}
+                  </div>
+                </div>
+                <button class="btn ${room.gasLeakDetected ? 'orange' : ''}" onclick="window.toggleGas('${room.id}')">
+                  ${room.gasLeakDetected ? 'Sıfırla' : 'Test Et'}
+                </button>
+              </div>
+            </div>
+          `;
+        }
+      }
+      document.getElementById('roomControls').innerHTML = html;
+
+      // Sağ Panel Sekmeleri
+      document.getElementById('rightTabs').innerHTML = `
+        <button class="right-tab-btn ${state.rightTab === 'security' ? 'active' : ''}" onclick="window.setRightTab('security')">🛡️ Güvenlik</button>
+        <button class="right-tab-btn ${state.rightTab === 'climate' ? 'active' : ''}" onclick="window.setRightTab('climate')">🌡️ İklim</button>
+        <button class="right-tab-btn ${state.rightTab === 'logs' ? 'active' : ''}" onclick="window.setRightTab('logs')">📋 Olaylar (${state.eventLogs.length})</button>
+      `;
+
+      const kitchenGasLeak = state.rooms.kitchen.gasLeakDetected;
+      let rightHtml = '';
+
+      if (state.rightTab === 'security') {
+        const awayActive = state.activeScenario === 'away';
+        const nightActive = state.activeScenario === 'night';
+        const needsTemp = state.draftRuleCond === 'outdoorTempAbove' || state.draftRuleCond === 'outdoorTempBelow';
+
+        rightHtml = `
+          <div class="card">
+            <strong style="font-size:12.5px;">⚡ Akıllı Senaryolar</strong>
+            <div class="scenario-grid">
+              <button class="btn ${awayActive ? 'primary scenario-active' : 'scenario-dim'}" onclick="window.activateAwayMode()">
+                🚪 Evden Çıkış Modu${awayActive ? '<span class="active-badge">Aktif</span>' : ''}
+              </button>
+              <button class="btn ${nightActive ? 'indigo scenario-active' : 'scenario-dim'}" onclick="window.activateNightMode()">
+                🌙 Gece Modu${nightActive ? '<span class="active-badge">Aktif</span>' : ''}
+              </button>
+            </div>
+          </div>
+
+          <div class="card ${state.doorSensorTriggered ? 'alert-red' : ''}">
+            <div class="row">
+              <strong style="font-size:12px;">🚪 Dış Kapı & Giriş Sensörü</strong>
+              <span class="sensor-pill ${state.doorSensorTriggered ? 'alert' : 'ok'}">
+                ${state.doorSensorTriggered ? 'Hareket Algılandı!' : 'Sensör Aktif'}
+              </span>
+            </div>
+            <div class="sub" style="margin-top:4px;color:${state.isFrontDoorLocked ? '#34d399' : '#fbbf24'};font-weight:600;">
+              Durum: ${state.isFrontDoorLocked ? '🔒 Kilitli' : '🔓 Kilit Açık'} • ${state.isFrontDoorOpen ? 'Kapı Açık' : 'Kapı Kapalı'}
+            </div>
+            <div class="row" style="margin-top:6px;">
+              <button class="btn ${state.isFrontDoorLocked ? 'primary' : ''}" style="flex:1" onclick="window.toggleDoorLock()">
+                ${state.isFrontDoorLocked ? '🔓 Kilidi Aç' : '🔒 Kilitle'}
+              </button>
+              <button class="btn ${state.isFrontDoorOpen ? 'primary' : ''}" style="flex:1" onclick="window.toggleDoorOpen()">
+                ${state.isFrontDoorOpen ? 'Kapıyı Kapat' : 'Kapıyı Aç'}
+              </button>
+            </div>
+            <button class="btn full ${intruderActive ? 'red' : 'primary'}" onclick="window.runIntruderTest()">
+              🕵️ Yabancı Giriş Testi
+            </button>
+          </div>
+
+          <div class="card ${state.smokeDetected ? 'alert-red' : ''}">
+            <div class="row">
+              <div>
+                <strong style="font-size:12px;">💨 Ev Geneli Duman Sensörü</strong>
+                <div class="sub" style="color:${state.smokeDetected ? '#fca5a5' : '#94a3b8'}">
+                  ${state.smokeDetected ? 'DUMAN ALGILANDI!' : 'Temiz Hava'}
+                </div>
+              </div>
+              <button class="btn ${state.smokeDetected ? 'red' : ''}" onclick="window.toggleSmoke()">
+                ${state.smokeDetected ? 'Sıfırla' : 'Test Et'}
+              </button>
+            </div>
+          </div>
+
+          <div class="card ${kitchenGasLeak ? 'alert-orange' : ''}">
+            <div class="row">
+              <div>
+                <strong style="font-size:12px;">🔥 Mutfak Gaz Kaçak Sensörü</strong>
+                <div class="sub" style="color:${kitchenGasLeak ? '#fdba74' : '#34d399'};font-weight:600;">
+                  ${kitchenGasLeak ? 'Kaçak Algılandı' : 'Normal'}
+                </div>
+              </div>
+              <button class="btn ${kitchenGasLeak ? 'orange' : ''}" onclick="window.toggleGas('kitchen')">
+                ${kitchenGasLeak ? 'Sıfırla' : 'Test Et'}
+              </button>
+            </div>
+          </div>
+
+          <button class="btn siren ${state.sirenActive ? 'active' : ''}" onclick="window.toggleSiren()">
+            ${state.sirenActive ? '🔕 SİREN ALARMINI DURDUR' : '🚨 SİREN ALARMINI TETİKLE'}
+          </button>
+
+          <div class="card">
+            <strong style="font-size:12.5px;">🤖 Otomatik Kurallar</strong>
+            <div class="row" style="margin-top:6px;">
+              <span style="font-size:11px;color:#cbd5e1;">Hareketsizlikte Işık Kapat (10sn)</span>
+              <div class="switch green ${state.autoOffOnInactivity ? 'on' : ''}" onclick="window.toggleAutoOffRule()"></div>
+            </div>
+            <div class="row" style="margin-top:6px;">
+              <span style="font-size:11px;color:#cbd5e1;">Akşam Otomasyonu</span>
+              <div class="switch ambient ${state.eveningAutomation ? 'on' : ''}" onclick="window.toggleEveningRule()"></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:0;">
+            <strong style="font-size:12px;">⚙️ Özel Kural Oluştur (Eğer → Yap)</strong>
+            <select class="rule-select" onchange="window.setDraftRuleCond(this.value)">
+              <option value="outdoorTempAbove" ${state.draftRuleCond === 'outdoorTempAbove' ? 'selected' : ''}>Dış sıcaklık &gt; X°C</option>
+              <option value="outdoorTempBelow" ${state.draftRuleCond === 'outdoorTempBelow' ? 'selected' : ''}>Dış sıcaklık &lt; X°C</option>
+              <option value="gasLeak" ${state.draftRuleCond === 'gasLeak' ? 'selected' : ''}>Gaz kaçağı algılanırsa</option>
+              <option value="smokeDetected" ${state.draftRuleCond === 'smokeDetected' ? 'selected' : ''}>Duman algılanırsa</option>
+              <option value="nightMode" ${state.draftRuleCond === 'nightMode' ? 'selected' : ''}>Gece modunda</option>
+              <option value="rainyWeather" ${state.draftRuleCond === 'rainyWeather' ? 'selected' : ''}>Yağmur başlarsa</option>
+            </select>
+            ${needsTemp ? `
+              <div class="row" style="margin-top:4px;">
+                <span style="font-size:11px;color:#cbd5e1;">Eşik: <strong id="draftThreshLbl">${state.draftRuleThreshold}</strong>°C</span>
+                <input class="cyan" style="flex:1;margin-top:0;" type="range" min="-5" max="35" value="${state.draftRuleThreshold}" oninput="window.setDraftRuleThreshold(this.value)" />
+              </div>
+            ` : ''}
+            <select class="rule-select" onchange="window.setDraftRuleAction(this.value)">
+              <option value="closeCurtains" ${state.draftRuleAction === 'closeCurtains' ? 'selected' : ''}>Akıllı Perdeyi kapat</option>
+              <option value="sirenAndCombiOff" ${state.draftRuleAction === 'sirenAndCombiOff' ? 'selected' : ''}>Sireni çal ve Kombiyi kapat</option>
+              <option value="lockFrontDoor" ${state.draftRuleAction === 'lockFrontDoor' ? 'selected' : ''}>Dış Kapıyı kilitle</option>
+              <option value="closeWindows" ${state.draftRuleAction === 'closeWindows' ? 'selected' : ''}>Pencereleri kapat</option>
+              <option value="turnOnCooling" ${state.draftRuleAction === 'turnOnCooling' ? 'selected' : ''}>Klimayı (Soğutma) aç</option>
+              <option value="turnOffAllLights" ${state.draftRuleAction === 'turnOffAllLights' ? 'selected' : ''}>Tüm ışıkları kapat</option>
+            </select>
+            <button class="btn full primary" onclick="window.addCustomRule()">+ Kural Ekle</button>
+            ${state.customRules.map(rule => `
+              <div class="custom-rule-item">
+                <span style="flex:1;color:${rule.enabled ? '#e2e8f0' : '#64748b'};">${describeRule(rule)}</span>
+                <div class="switch cyan ${rule.enabled ? 'on' : ''}" onclick="window.toggleCustomRule('${rule.id}')"></div>
+                <button class="icon-del-btn" type="button" title="Kuralı Sil" onclick="window.removeCustomRule('${rule.id}')">🗑️</button>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else if (state.rightTab === 'climate') {
+        rightHtml = `
+          <div class="card">
+            <div class="row">
+              <div>
+                <strong style="font-size:12.5px;">🔥 Ana Kombi Sistemi (Isıtma)</strong>
+                <div class="sub">Genel Hedef: <span id="combiTargetLabel">${state.combiMasterTemp.toFixed(1)}</span>°C</div>
+              </div>
+              <div class="switch ${state.combiEnabled ? 'on' : ''}" onclick="window.toggleCombi()"></div>
+            </div>
+            <input type="range" min="15" max="30" step="0.5" value="${state.combiMasterTemp}"
+                   ${(state.combiEnabled || state.acEnabled) ? '' : 'disabled'}
+                   oninput="window.setCombiTemp(this.value)" />
+          </div>
+
+          <div class="card">
+            <div class="row">
+              <div>
+                <strong style="font-size:12.5px;">❄️ Klima / Soğutma Sistemi</strong>
+                <div class="sub">${state.acEnabled ? 'Soğutma Aktif' : 'Kapalı'}</div>
+              </div>
+              <div class="switch cyan ${state.acEnabled ? 'on' : ''}" onclick="window.toggleAc()"></div>
+            </div>
+            <div class="sub" style="margin-top:6px;">Çalışma Modu</div>
+            <div class="hvac-modes">
+              <button class="btn ${state.hvacMode === 'heating' ? 'orange' : ''}" onclick="window.setHvacMode('heating')">Isıtma</button>
+              <button class="btn ${state.hvacMode === 'cooling' ? 'primary' : ''}" onclick="window.setHvacMode('cooling')">Soğutma</button>
+              <button class="btn ${state.hvacMode === 'auto' ? 'green' : ''}" onclick="window.setHvacMode('auto')">Oto</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row">
+              <div>
+                <strong style="font-size:12.5px;">🪟 Akıllı Perdeler</strong>
+                <div class="sub">${state.curtainsOpen ? 'Açık (Dış manzara & gün ışığı)' : 'Kapalı (Isı ve mahremiyet)'}</div>
+              </div>
+              <div class="switch cyan ${state.curtainsOpen ? 'on' : ''}" onclick="window.toggleCurtains()"></div>
+            </div>
+          </div>
+        `;
+      } else {
+        rightHtml = `
+          <div class="card" style="margin-bottom:0;">
+            <strong style="font-size:12.5px;display:block;margin-bottom:8px;">📋 Son Olaylar (Log)</strong>
+            <div class="log-list-full">
+              ${state.eventLogs.map(entry => `
+                <div class="log-item">
+                  <span class="log-time">${entry.time}</span>
+                  <span>${entry.icon}</span>
+                  <span style="color:#cbd5e1;">${entry.message}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      document.getElementById('globalControls').innerHTML = rightHtml;
+
+      renderEnergyWidget();
+      renderMiniRemote();
+      syncHUDState();
+    }
+
+    // Canlı Sıcaklık & Solar Simülasyonu (3 saniyede bir, dış ortama pasif yakınsama dahil)
+    function stepTemperatureSimulation() {
+      state.simTick++;
+      state.solarNoise = Math.sin(state.simTick * 0.7) * 0.12;
+      const outdoor = getOutdoorTemp();
+
+      Object.values(state.rooms).forEach(room => {
+        let delta = 0;
+        if (isRoomActivelyHeating(room)) {
+          delta = Math.min(0.1, room.targetTemp - room.currentTemp);
+        } else if (isRoomActivelyCooling(room)) {
+          delta = -Math.min(0.1, room.currentTemp - room.targetTemp);
+        } else {
+          // Pasif fizik: ısıtma/soğutma yokken sıcaklık dış ortam derecesine yaklaşır
+          const diff = outdoor - room.currentTemp;
+          if (Math.abs(diff) >= 0.05) {
+            const passiveStep = state.weatherMode === 'snowy' ? 0.2 : 0.1;
+            delta = diff > 0 ? Math.min(passiveStep, diff) : Math.max(-passiveStep, diff);
+          }
+        }
+        if (Math.abs(delta) >= 0.01) {
+          room.currentTemp = Math.round((room.currentTemp + delta) * 10) / 10;
+        }
+      });
+
+      const poolGoal = state.poolHeaterEnabled
+        ? 28.0
+        : (state.weatherMode === 'snowy' ? 16.0 : 21.0);
+      const poolDiff = poolGoal - state.poolTemp;
+      if (Math.abs(poolDiff) >= 0.05) {
+        state.poolTemp = Math.round((state.poolTemp + (poolDiff > 0 ? 0.1 : -0.1)) * 10) / 10;
+      }
+
+      evaluateCustomRules();
+      recordEnergySample();
+
+      if (state.selectedRoom === 'garden') {
+        const pLbl = document.getElementById('poolTempLabel');
+        if (pLbl) pLbl.textContent = state.poolTemp.toFixed(1);
+      } else {
+        const curRoom = state.rooms[state.selectedRoom];
+        const lbl = document.getElementById('roomCurrentTempLabel');
+        if (lbl) lbl.textContent = curRoom.currentTemp.toFixed(1);
+      }
+      renderEnergyWidget();
+    }
+    setInterval(stepTemperatureSimulation, 3000);
+
+    // Kullanıcı Eylemleri
+    window.selectRoom = focusRoom;
+    window.setRightTab = (tab) => {
+      playSound('click');
+      state.rightTab = tab;
+      renderUI();
+    };
+    window.toggleSidePanel = (side) => {
+      playSound('click');
+      if (side === 'left') state.leftPanelOpen = !state.leftPanelOpen;
+      else state.rightPanelOpen = !state.rightPanelOpen;
+      syncHUDState();
+      setTimeout(resizeRenderer, 260);
+    };
+    window.openEnergyModal = () => {
+      playSound('click');
+      state.energyModalOpen = true;
+      document.getElementById('energyModal').classList.add('open');
+      renderEnergyModalBody();
+    };
+    window.closeEnergyModal = () => {
+      state.energyModalOpen = false;
+      document.getElementById('energyModal').classList.remove('open');
+    };
+    window.toggleRoof = () => {
+      playSound('click');
+      state.showRoof = !state.showRoof;
+      addEventLog(state.showRoof ? '3D Çatı ve çatı güneş panelleri gösterildi' : '3D Çatı gizlendi', '🏠', '#38bdf8');
+      renderUI();
+    };
+    window.toggleMiniRemote = () => {
+      playSound('click');
+      state.miniRemoteExpanded = !state.miniRemoteExpanded;
+      renderMiniRemote();
+    };
+    window.toggleSound = () => {
+      state.soundEnabled = !state.soundEnabled;
+      if (state.soundEnabled) playSound('chime');
+      addEventLog(state.soundEnabled ? 'Ses efektleri açıldı' : 'Ses efektleri susturuldu', state.soundEnabled ? '🔊' : '🔇', '#38bdf8');
+      renderUI();
+    };
+    window.setWeather = (mode) => {
+      if (state.weatherMode === mode) return;
+      state.weatherMode = mode;
+      playSound('click');
+
+      if (mode === 'rainy') {
+        const actions = [];
+        if (state.windowsOpen) {
+          state.windowsOpen = false;
+          actions.push('açık pencereler kapatıldı');
+        }
+        if (state.irrigationEnabled) {
+          state.irrigationEnabled = false;
+          actions.push('akıllı sulama tasarruf için durduruldu');
+        }
+        const detail = actions.length
+          ? `Yağmur algılandı — ${actions.join(' ve ')}`
+          : 'Hava durumu yağmurlu olarak ayarlandı';
+        addEventLog(detail, '🌧️', '#38bdf8');
+        showToast('Yağmurlu Hava Otomasyonu', detail, '🌧️', '#38bdf8');
+      } else if (mode === 'snowy') {
+        addEventLog('Karlı hava aktif (-2°C) — ısı kaybı arttı', '❄️', '#7dd3fc');
+        showToast('Karlı Hava Modu', 'Dış sıcaklık -2°C! Kombi kapalı odalar daha hızlı soğur.', '❄️', '#7dd3fc');
+      } else {
+        addEventLog('Hava durumu güneşli moda alındı', '☀️', '#fbbf24');
+      }
+
+      evaluateCustomRules();
+      recordEnergySample();
+      renderUI();
+    };
+    window.toggleIrrigation = () => {
+      if (!state.irrigationEnabled && state.weatherMode === 'rainy') {
+        playSound('alert');
+        showToast('Su Tasarrufu Kuralı', 'Yağmurlu havada akıllı sulama başlatılmadı.', '🌧️', '#38bdf8');
+        return;
+      }
+      state.irrigationEnabled = !state.irrigationEnabled;
+      playSound(state.irrigationEnabled ? 'water' : 'click');
+      addEventLog(
+        state.irrigationEnabled ? 'Akıllı bahçe sulama başlatıldı' : 'Akıllı bahçe sulama durduruldu',
+        '🚿',
+        state.irrigationEnabled ? '#38bdf8' : '#94a3b8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.togglePoolHeater = () => {
+      state.poolHeaterEnabled = !state.poolHeaterEnabled;
+      playSound('click');
+      addEventLog(
+        state.poolHeaterEnabled ? 'Havuz ısıtıcısı açıldı' : 'Havuz ısıtıcısı kapatıldı',
+        '🔥',
+        state.poolHeaterEnabled ? '#f59e0b' : '#94a3b8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.togglePoolLight = () => {
+      state.poolLightEnabled = !state.poolLightEnabled;
+      playSound('click');
+      addEventLog(
+        state.poolLightEnabled ? 'Havuz su altı aydınlatması açıldı' : 'Havuz aydınlatması kapatıldı',
+        '💠',
+        state.poolLightEnabled ? '#22d3ee' : '#94a3b8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.setGardenLightsAuto = (auto) => {
+      state.gardenLightsAuto = auto;
+      playSound('click');
+      addEventLog(
+        auto ? 'Bahçe lambaları Otomatik (Fotosel) moda alındı' : 'Bahçe lambaları Manuel moda alındı',
+        '💡',
+        '#fbbf24'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.toggleGardenLightsManual = () => {
+      state.gardenLightsAuto = false;
+      state.gardenLightsManualOn = !state.gardenLightsManualOn;
+      playSound('click');
+      addEventLog(
+        state.gardenLightsManualOn ? 'Bahçe lambaları manuel açıldı' : 'Bahçe lambaları manuel kapatıldı',
+        '💡',
+        state.gardenLightsManualOn ? '#fbbf24' : '#94a3b8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.toggleAutoOffRule = () => {
+      state.autoOffOnInactivity = !state.autoOffOnInactivity;
+      playSound('click');
+      if (state.autoOffOnInactivity) {
+        Object.values(state.rooms).forEach(r => {
+          if (r.motionDetected) scheduleInactivityOff(r.id);
+        });
+      } else {
+        Object.values(inactivityTimers).forEach(t => clearTimeout(t));
+      }
+      addEventLog(
+        state.autoOffOnInactivity
+          ? 'Kural açıldı: Hareketsizlikte Işık Kapat (10sn)'
+          : 'Kural kapatıldı: Hareketsizlikte Işık Kapat',
+        '🤖',
+        '#34d399'
+      );
+      renderUI();
+    };
+    window.toggleEveningRule = () => {
+      state.eveningAutomation = !state.eveningAutomation;
+      playSound('click');
+      addEventLog(
+        state.eveningAutomation ? 'Kural açıldı: Akşam Otomasyonu' : 'Kural kapatıldı: Akşam Otomasyonu',
+        '🌙',
+        '#818cf8'
+      );
+      renderUI();
+    };
+    window.setDraftRuleCond = (val) => {
+      state.draftRuleCond = val;
+      renderUI();
+    };
+    window.setDraftRuleThreshold = (val) => {
+      state.draftRuleThreshold = parseInt(val, 10);
+      const lbl = document.getElementById('draftThreshLbl');
+      if (lbl) lbl.textContent = String(state.draftRuleThreshold);
+    };
+    window.setDraftRuleAction = (val) => {
+      state.draftRuleAction = val;
+    };
+    window.addCustomRule = () => {
+      const rule = {
+        id: `rule_${Date.now()}`,
+        condition: state.draftRuleCond,
+        threshold: state.draftRuleThreshold,
+        action: state.draftRuleAction,
+        enabled: true
+      };
+      state.customRules.push(rule);
+      playSound('chime');
+      addEventLog(`Yeni kural eklendi: ${describeRule(rule)}`, '⚙️', '#38bdf8');
+      evaluateCustomRules();
+      renderUI();
+    };
+    window.toggleCustomRule = (id) => {
+      const r = state.customRules.find(x => x.id === id);
+      if (!r) return;
+      r.enabled = !r.enabled;
+      if (!r.enabled) state.firedRuleIds.delete(id);
+      else evaluateCustomRules();
+      playSound('click');
+      renderUI();
+    };
+    window.removeCustomRule = (id) => {
+      state.customRules = state.customRules.filter(x => x.id !== id);
+      state.firedRuleIds.delete(id);
+      playSound('click');
+      renderUI();
+    };
+    window.toggleAllLights = () => {
+      state.activeScenario = 'none';
+      const turnOn = !anyLightOn();
+      playSound('click');
+      Object.values(state.rooms).forEach(r => r.lights.forEach(l => { l.isOn = turnOn; }));
+      addEventLog(
+        turnOn ? 'Tüm odaların ışıkları açıldı' : 'Tüm odaların ışıkları kapatıldı',
+        '💡',
+        turnOn ? '#fbbf24' : '#94a3b8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.toggleQuickFrontDoor = () => {
+      playSound('click');
+      if (state.isFrontDoorLocked || !state.isFrontDoorOpen) {
+        state.isFrontDoorLocked = false;
+        state.isFrontDoorOpen = true;
+        addEventLog('Dış kapı kilidi açıldı ve kapı açıldı', '🚪', '#38bdf8');
+        showToast('Güvenlik Bildirimi', 'Dış Kapı Açıldı', '🚪', '#38bdf8');
+      } else {
+        state.isFrontDoorOpen = false;
+        state.isFrontDoorLocked = true;
+        addEventLog('Dış kapı kapatıldı ve kilitlendi', '🔒', '#38bdf8');
+      }
+      renderUI();
+    };
+    window.toggleDayNightMode = () => {
+      state.isNightAmbience = !state.isNightAmbience;
+      playSound('chime');
+      addEventLog(
+        state.isNightAmbience ? '3D Ortam: Gece görünümüne geçildi' : '3D Ortam: Gündüz görünümüne geçildi',
+        state.isNightAmbience ? '🌙' : '☀️',
+        state.isNightAmbience ? '#818cf8' : '#fbbf24'
+      );
+      if (state.isNightAmbience && state.eveningAutomation) {
+        state.curtainsOpen = false;
+        state.gardenLightsAuto = true;
+        addEventLog('Akşam Otomasyonu: Perdeler kapatıldı, bahçe lambaları yakıldı', '🌙', '#818cf8');
+        showToast(
+          'Akşam Otomasyonu Devrede',
+          'Gece moduna geçildi — perdeler kapatıldı, fotosel bahçe lambaları yakıldı.',
+          '🌙',
+          '#818cf8'
+        );
+      }
+      evaluateCustomRules();
+      recordEnergySample();
+      renderUI();
+    };
+    window.toggleHeatmapMode = () => {
+      state.isHeatmapMode = !state.isHeatmapMode;
+      playSound('click');
+      addEventLog(
+        state.isHeatmapMode ? '3D Isı Haritası (Termal Görünüm) açıldı' : '3D Isı Haritası kapatıldı',
+        '🌡️',
+        state.isHeatmapMode ? '#f97316' : '#94a3b8'
+      );
+      renderUI();
+    };
+    window.toggleCurtains = () => {
+      state.curtainsOpen = !state.curtainsOpen;
+      playSound('click');
+      addEventLog(
+        state.curtainsOpen ? 'Akıllı perdeler açıldı (Dış mekan görünümü)' : 'Akıllı perdeler kapatıldı',
+        '🪟',
+        '#38bdf8'
+      );
+      showToast(
+        'Akıllı Perde',
+        state.curtainsOpen ? 'Perdeler açıldı — pencerelerden bahçe görünüyor' : 'Perdeler kapatıldı',
+        '🪟',
+        '#38bdf8'
+      );
+      renderUI();
+    };
+    window.runIntruderTest = () => {
+      playSound('click');
+      state.isFrontDoorOpen = true;
+      state.isFrontDoorLocked = false;
+      state.doorSensorTriggered = false;
+      state.rooms.livingRoom.motionDetected = false;
+      doorSensorMat.color.setHex(0x10b981);
+      doorSensorBeamMat.color.setHex(0x10b981);
+      doorSensorBeamMat.opacity = 0.20;
+      intruderGroup.visible = true;
+      intruderGroup.position.set(-1.56, -0.28, 9.2);
+      intruderActive = true;
+      intruderProgress = 0;
+      addEventLog('Yabancı giriş testi başlatıldı', '🕵️', '#38bdf8');
+      showToast('Test Başlatıldı', 'Yabancı bahçeden dış kapıya yaklaşıyor...', '🕵️', '#38bdf8');
+      renderUI();
+    };
+    window.silenceAllAlarms = () => {
+      playSound('chime');
+      state.sirenActive = false;
+      state.smokeDetected = false;
+      state.windowsOpen = false;
+      state.doorSensorTriggered = false;
+      intruderActive = false;
+      intruderGroup.visible = false;
+      doorSensorMat.color.setHex(0x10b981);
+      doorSensorBeamMat.color.setHex(0x10b981);
+      doorSensorBeamMat.opacity = 0.14;
+      Object.values(state.rooms).forEach(r => { r.gasLeakDetected = false; });
+      evaluateCustomRules();
+      addEventLog('Tüm alarmlar susturuldu ve sensörler sıfırlandı', '✅', '#10b981');
+      showToast(
+        'Güvenlik Normale Döndü',
+        'Tüm alarmlar susturuldu, sensörler ve pencereler sıfırlandı.',
+        '✅',
+        '#10b981'
+      );
+      renderUI();
+    };
+    window.toggleRoomHeating = (id) => {
+      playSound('click');
+      state.rooms[id].heatingEnabled = !state.rooms[id].heatingEnabled;
+      recordEnergySample();
+      renderUI();
+    };
+    window.setRoomTemp = (id, val) => {
+      state.rooms[id].targetTemp = parseFloat(val);
+      const lbl = document.getElementById('roomTargetLabel');
+      if (lbl) lbl.textContent = state.rooms[id].targetTemp.toFixed(1);
+      recordEnergySample();
+      renderEnergyWidget();
+    };
+    window.toggleMotion = (id) => {
+      playSound('click');
+      const r = state.rooms[id];
+      r.motionDetected = !r.motionDetected;
+      if (r.motionDetected) scheduleInactivityOff(id);
+      else clearTimeout(inactivityTimers[id]);
+      addEventLog(
+        r.motionDetected ? `${r.name}: Hareket algılandı` : `${r.name}: Hareket sensörü sıfırlandı`,
+        '📡',
+        r.motionDetected ? '#10b981' : '#94a3b8'
+      );
+      renderUI();
+    };
+    window.toggleLight = (rId, lId) => {
+      state.activeScenario = 'none';
+      playSound('click');
+      const l = state.rooms[rId].lights.find(x => x.id === lId);
+      if (l) l.isOn = !l.isOn;
+      recordEnergySample();
+      renderUI();
+    };
+    window.setBrightness = (rId, lId, val) => {
+      const l = state.rooms[rId].lights.find(x => x.id === lId);
+      if (l && l.isOn) {
+        l.brightness = parseInt(val, 10);
+        recordEnergySample();
+        const lbl = document.getElementById(`lightLabel_${lId}`);
+        if (lbl) lbl.textContent = String(l.brightness);
+        renderEnergyWidget();
+      }
+    };
+    window.toggleGas = (id) => {
+      const r = state.rooms[id];
+      r.gasLeakDetected = !r.gasLeakDetected;
+      if (r.gasLeakDetected) {
+        triggerEmergencyProtocol(`${r.name} Doğal Gaz Kaçağı`);
+      } else {
+        playSound('click');
+        addEventLog(`${r.name} doğal gaz sensörü sıfırlandı`, '✅', '#10b981');
+      }
+      evaluateCustomRules();
+      renderUI();
+    };
+    window.toggleCombi = () => {
+      state.activeScenario = 'none';
+      playSound('click');
+      state.combiEnabled = !state.combiEnabled;
+      addEventLog(
+        state.combiEnabled ? 'Ana kombi (Isıtma) açıldı' : 'Ana kombi (Isıtma) kapatıldı',
+        '🔥',
+        state.combiEnabled ? '#f59e0b' : '#94a3b8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.toggleAc = () => {
+      state.activeScenario = 'none';
+      playSound('click');
+      state.acEnabled = !state.acEnabled;
+      addEventLog(
+        state.acEnabled ? 'Klima (Soğutma) açıldı' : 'Klima (Soğutma) kapatıldı',
+        '❄️',
+        state.acEnabled ? '#38bdf8' : '#94a3b8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.setHvacMode = (mode) => {
+      if (state.hvacMode === mode) return;
+      state.hvacMode = mode;
+      if (mode === 'cooling' && !state.acEnabled) state.acEnabled = true;
+      else if (mode === 'heating' && !state.combiEnabled && !isEmergency()) state.combiEnabled = true;
+      playSound('click');
+      const lbl = { heating: 'Isıtma', cooling: 'Soğutma', auto: 'Oto' }[mode];
+      addEventLog(`İklimlendirme modu: ${lbl}`, '🌡️', '#38bdf8');
+      recordEnergySample();
+      renderUI();
+    };
+    window.setCombiTemp = (val) => {
+      state.activeScenario = 'none';
+      state.combiMasterTemp = parseFloat(val);
+      Object.values(state.rooms).forEach(r => r.targetTemp = state.combiMasterTemp);
+      const lbl = document.getElementById('combiTargetLabel');
+      if (lbl) lbl.textContent = state.combiMasterTemp.toFixed(1);
+      const roomLbl = document.getElementById('roomTargetLabel');
+      if (roomLbl) roomLbl.textContent = state.combiMasterTemp.toFixed(1);
+      recordEnergySample();
+      renderEnergyWidget();
+    };
+    window.toggleDoorLock = () => {
+      state.activeScenario = 'none';
+      playSound('click');
+      state.isFrontDoorLocked = !state.isFrontDoorLocked;
+      if (state.isFrontDoorLocked) state.isFrontDoorOpen = false;
+      addEventLog(
+        state.isFrontDoorLocked ? 'Dış kapı kilitlendi' : 'Dış kapı kilidi açıldı',
+        state.isFrontDoorLocked ? '🔒' : '🔓',
+        '#38bdf8'
+      );
+      renderUI();
+    };
+    window.toggleDoorOpen = () => {
+      state.activeScenario = 'none';
+      playSound('click');
+      state.isFrontDoorOpen = !state.isFrontDoorOpen;
+      if (state.isFrontDoorOpen) {
+        state.isFrontDoorLocked = false;
+        addEventLog('Dış kapı açıldı', '🚪', '#38bdf8');
+        showToast('Güvenlik Bildirimi', 'Dış Kapı Açıldı', '🚪', '#38bdf8');
+      } else {
+        addEventLog('Dış kapı kapatıldı', '🚪', '#94a3b8');
+      }
+      renderUI();
+    };
+    window.toggleSmoke = () => {
+      state.smokeDetected = !state.smokeDetected;
+      if (state.smokeDetected) {
+        triggerEmergencyProtocol('Ev Geneli Duman');
+      } else {
+        playSound('click');
+        addEventLog('Ev geneli duman sensörü sıfırlandı', '✅', '#10b981');
+      }
+      evaluateCustomRules();
+      renderUI();
+    };
+    window.toggleSiren = () => {
+      state.sirenActive = !state.sirenActive;
+      if (state.sirenActive) {
+        playSound('alert');
+        addEventLog('Siren alarmı başlatıldı', '🚨', '#ef4444');
+        showToast('SİREN ALARMI AKTİF', 'Ev güvenlik alarmı tetiklendi!', '🚨', '#ef4444');
+      } else {
+        playSound('click');
+        addEventLog('Siren alarmı durduruldu', '🔕', '#10b981');
+      }
+      renderUI();
+    };
+    window.activateAwayMode = () => {
+      playSound('chime');
+      state.activeScenario = 'away';
+      Object.values(state.rooms).forEach(r => {
+        r.lights.forEach(l => { l.isOn = false; });
+        r.targetTemp = 18.0;
+      });
+      state.isFrontDoorOpen = false;
+      state.isFrontDoorLocked = true;
+      state.windowsOpen = false;
+      state.combiMasterTemp = 18.0;
+      state.acEnabled = false;
+      if (!isEmergency()) state.combiEnabled = true;
+      addEventLog('Evden Çıkış Modu aktifleştirildi (18.0°C Eko)', '🚪', '#38bdf8');
+      showToast(
+        'Evden Çıkış Modu Aktif',
+        'Tüm ışıklar kapatıldı, dış kapı kilitlendi, kombi 18.0°C ekonomi moduna alındı.',
+        '🚪',
+        '#38bdf8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+    window.activateNightMode = () => {
+      playSound('chime');
+      state.activeScenario = 'night';
+      state.rooms.livingRoom.lights.forEach(l => { l.isOn = false; });
+      state.isFrontDoorOpen = false;
+      state.isFrontDoorLocked = true;
+      state.rooms.bedroom.targetTemp = 21.0;
+      state.rooms.bedroom.heatingEnabled = true;
+      addEventLog('Gece Modu aktifleştirildi (Yatak Odası 21.0°C)', '🌙', '#818cf8');
+      showToast(
+        'Gece Modu Aktif',
+        'Salon ışıkları kapatıldı, dış kapı kilitlendi, yatak odası 21.0°C olarak ayarlandı.',
+        '🌙',
+        '#818cf8'
+      );
+      recordEnergySample();
+      renderUI();
+    };
+
+    window.addEventListener('resize', resizeRenderer);
+
+    // =========================================================================
+    // ANA ANİMASYON DÖNGÜSÜ
+    // =========================================================================
+    let clock = 0;
+    const sunDayColor = new THREE.Color(0xfff7ed);
+    const sunNightColor = new THREE.Color(0x93c5fd);
+    const lampOffColor = new THREE.Color(0x94a3b8);
+    const lampOnColor = new THREE.Color(0xfef08a);
+
+    function animate(nowMs) {
+      requestAnimationFrame(animate);
+      clock += 0.05;
+
+      // Cubic Ease-Out Kamera Geçişi
+      if (camTransition.active) {
+        const rawT = Math.min(1, (nowMs - camTransition.startTime) / camTransition.duration);
+        const easedT = 1 - Math.pow(1 - rawT, 3);
+        camera.position.lerpVectors(camTransition.fromPos, camTransition.toPos, easedT);
+        controls.target.lerpVectors(camTransition.fromTarget, camTransition.toTarget, easedT);
+        if (rawT >= 1) camTransition.active = false;
+      }
+      controls.update();
+
+      const targetDoorRot = state.isFrontDoorOpen ? Math.PI / 2.1 : 0;
+      doorPivot.rotation.y += (targetDoorRot - doorPivot.rotation.y) * 0.12;
+
+      const targetWin = state.windowsOpen ? 1.0 : 0.0;
+      visualState.windowOpenBlend += (targetWin - visualState.windowOpenBlend) * 0.12;
+      windowSashPivots.forEach(w => {
+        w.pivot.rotation.y = w.baseRot + w.dir * (Math.PI / 2.6) * visualState.windowOpenBlend;
+      });
+
+      const targetCurtain = state.curtainsOpen ? 1.0 : 0.0;
+      visualState.curtainOpenBlend += (targetCurtain - visualState.curtainOpenBlend) * 0.12;
+      const cScale = 1.0 - visualState.curtainOpenBlend * 0.84;
+      const cPosX = 0.48 + visualState.curtainOpenBlend * 0.34;
+      curtainSets.forEach(cs => {
+        cs.leftPanel.scale.x = cScale;
+        cs.rightPanel.scale.x = cScale;
+        cs.leftPanel.position.x = -cPosX;
+        cs.rightPanel.position.x = cPosX;
+      });
+
+      // Dinamik Atmosfer, Gökyüzü, Yıldızlar ve Sis
+      const targetNight = state.isNightAmbience ? 1.0 : 0.0;
+      visualState.nightBlend += (targetNight - visualState.nightBlend) * 0.08;
+      const weatherSkyTarget = state.weatherMode === 'rainy'
+        ? rainySkyColor
+        : (state.weatherMode === 'snowy' ? snowySkyColor : daySkyColor);
+      scene.background.copy(weatherSkyTarget).lerp(nightSkyColor, visualState.nightBlend);
+      scene.fog.color.copy(scene.background);
+      scene.fog.density = state.weatherMode === 'sunny' ? (0.006 + visualState.nightBlend * 0.005) : 0.015;
+      starMat.opacity = visualState.nightBlend * 0.9;
+
+      ambientLight.intensity = 0.64 - visualState.nightBlend * 0.48;
+      sunLight.intensity = 0.85 - visualState.nightBlend * 0.66;
+      sunLight.color.copy(sunDayColor).lerp(sunNightColor, visualState.nightBlend);
+
+      const targetSnowGrass = state.weatherMode === 'snowy' ? 0.62 : 0.0;
+      visualState.snowGrassBlend += (targetSnowGrass - visualState.snowGrassBlend) * 0.05;
+      grassMat.color.copy(grassNormalColor).lerp(grassSnowColor, visualState.snowGrassBlend);
+
+      const targetGardenLights = effectiveGardenLightsOn() ? 1.0 : 0.0;
+      visualState.gardenLightsBlend += (targetGardenLights - visualState.gardenLightsBlend) * 0.14;
+      const gl = visualState.gardenLightsBlend;
+      gardenLampMats.forEach(m => {
+        m.color.copy(lampOffColor).lerp(lampOnColor, gl);
+        m.emissiveIntensity = gl * 2.2;
+      });
+      gardenLampHalos.forEach(h => {
+        h.halo.visible = gl > 0.02;
+        h.haloMat.opacity = gl * 0.55;
+      });
+      gardenLights.forEach(l => { l.intensity = gl * 2.4; });
+
+      const targetPoolLight = state.poolLightEnabled ? 1.0 : 0.0;
+      visualState.poolLightBlend += (targetPoolLight - visualState.poolLightBlend) * 0.12;
+      const pl = visualState.poolLightBlend;
+      poolUnderwaterLight.intensity = pl * (2.2 + visualState.nightBlend * 2.0);
+      poolWaterMat.emissiveIntensity = 0.12 + pl * 1.35;
+      poolGlowMesh.visible = pl > 0.02;
+      poolGlowMat.opacity = pl * (0.45 + visualState.nightBlend * 0.35);
+
+      const solarActive = calculateSolarKw();
+      solarCellMat.emissiveIntensity = 0.04 + (solarActive / 1.8) * 0.55;
+
+      // Akıllı Sulama Fıskiye Partikülleri
+      sprinklerPoints.visible = state.irrigationEnabled;
+      if (state.irrigationEnabled) {
+        const posArr = sprinklerGeo.attributes.position.array;
+        for (let i = 0; i < sprinklerCount; i++) {
+          const m = sprinklerMeta[i];
+          const t = (clock * 0.35 + m.phase) % 1.0;
+          const r = t * 1.45;
+          posArr[i * 3] = m.ox + Math.cos(m.angle) * r;
+          posArr[i * 3 + 1] = -0.04 + Math.sin(t * Math.PI) * 1.15;
+          posArr[i * 3 + 2] = m.oz + Math.sin(m.angle) * r;
+        }
+        sprinklerGeo.attributes.position.needsUpdate = true;
+      }
+
+      // Mutfak Duman / Gaz Parçacık Bulutu
+      const showHazard = state.smokeDetected || state.rooms.kitchen.gasLeakDetected;
+      hazardParticles.visible = showHazard;
+      if (showHazard) {
+        hazardMat.color.setHex(state.rooms.kitchen.gasLeakDetected ? 0xf97316 : 0xe2e8f0);
+        const hArr = hazardGeo.attributes.position.array;
+        for (let i = 0; i < hazardCount; i++) {
+          const m = hazardMeta[i];
+          const t = (clock * 0.25 + m.phase) % 1.0;
+          hArr[i * 3] = m.ox + Math.sin(clock + i) * 0.25 + m.drift * t;
+          hArr[i * 3 + 1] = 0.8 + t * 3.4;
+          hArr[i * 3 + 2] = m.oz + Math.cos(clock + i) * 0.25;
+        }
+        hazardGeo.attributes.position.needsUpdate = true;
+      }
+
+      // Yağmur / Kar Partikülleri
+      rainSystem.visible = state.weatherMode === 'rainy';
+      if (rainSystem.visible) {
+        const arr = rainGeo.attributes.position.array;
+        for (let i = 0; i < weatherCount; i++) {
+          arr[i * 3 + 1] -= 0.34;
+          if (arr[i * 3 + 1] < -0.3) arr[i * 3 + 1] = 13.5;
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+      }
+
+      snowSystem.visible = state.weatherMode === 'snowy';
+      if (snowSystem.visible) {
+        const arr = snowGeo.attributes.position.array;
+        for (let i = 0; i < weatherCount; i++) {
+          arr[i * 3 + 1] -= 0.065;
+          arr[i * 3] += Math.sin(clock + i) * 0.012;
+          if (arr[i * 3 + 1] < -0.3) arr[i * 3 + 1] = 13.5;
+        }
+        snowGeo.attributes.position.needsUpdate = true;
+      }
+
+      const nightBoost = 1.0 + visualState.nightBlend * 0.42;
+
+      const targetHeatmap = state.isHeatmapMode ? 1.0 : 0.0;
+      visualState.heatmapBlend += (targetHeatmap - visualState.heatmapBlend) * 0.1;
+      Object.keys(roomFloorMaterials).forEach(id => {
+        const entry = roomFloorMaterials[id];
+        const thermal = getThermalColor(state.rooms[id].currentTemp);
+        entry.mat.color.copy(entry.baseColor).lerp(thermal, visualState.heatmapBlend * 0.88);
+      });
+
+      Object.keys(state.rooms).forEach(id => {
+        const room = state.rooms[id];
+        const mainLightObj = room.lights[0];
+        const targetLvl = (mainLightObj && mainLightObj.isOn)
+          ? (mainLightObj.brightness / 100)
+          : 0.0;
+        visualState.roomLightLevels[id] += (targetLvl - visualState.roomLightLevels[id]) * 0.14;
+        const lvl = visualState.roomLightLevels[id];
+        const rl = roomLights3D[id];
+        if (rl) {
+          rl.pt.intensity = lvl * (id === 'livingRoom' ? 7.0 : 4.5) * nightBoost;
+          rl.bMat.emissiveIntensity = lvl > 0.01 ? (0.4 + lvl * 2.4) * nightBoost : 0.05;
+          rl.glowMesh.visible = lvl > 0.01;
+          rl.glowMat.opacity = Math.min(0.95, lvl * 0.82 * nightBoost);
+        }
+        if (id === 'livingRoom') {
+          salonMainBeam.visible = lvl > 0.01;
+          salonMainBeamMat.opacity = Math.min(0.34, lvl * 0.24 * nightBoost);
+        }
+      });
+
+      const l2 = state.rooms.livingRoom.lights[1];
+      const targetLed = l2.isOn ? (l2.brightness / 100) : 0.0;
+      visualState.ledLevel += (targetLed - visualState.ledLevel) * 0.14;
+      const led = visualState.ledLevel;
+      salonLedLight.intensity = led * 5.8 * nightBoost;
+      salonLedBlueLight.intensity = led * 4.2 * nightBoost;
+      ledStripMat.opacity = led > 0.01 ? Math.min(1.0, 0.25 + led * 0.75) : 0.0;
+      salonLedStrips.forEach(s => { s.visible = led > 0.01; });
+      salonLedFloorGlow.visible = led > 0.01;
+      salonLedFloorGlowMat.opacity = Math.min(0.9, led * 0.72 * nightBoost);
+      salonLedWallGlowMat.opacity = Math.min(0.38, led * 0.24 * nightBoost);
+
+      const targetEm = isEmergency() ? 1.0 : 0.0;
+      visualState.emergencyBlend += (targetEm - visualState.emergencyBlend) * 0.15;
+      if (visualState.emergencyBlend > 0.005) {
+        emergencyLight.intensity = visualState.emergencyBlend * (4.0 + Math.sin(clock * 3.5) * 4.0);
+      } else {
+        emergencyLight.intensity = 0;
+      }
+
+      if (intruderActive) {
+        intruderProgress += 0.012;
+        const curZ = 9.2 - intruderProgress * 8.2;
+        intruderGroup.position.z = curZ;
+        intruderGroup.position.y = curZ > 4.9 ? -0.28 : 0.08;
+        intruderLeftLeg.rotation.x = Math.sin(clock * 4) * 0.45;
+        intruderRightLeg.rotation.x = -Math.sin(clock * 4) * 0.45;
+
+        if (curZ <= 5.2 && !state.doorSensorTriggered) {
+          state.doorSensorTriggered = true;
+          state.rooms.livingRoom.motionDetected = true;
+          playSound('alert');
+          scheduleInactivityOff('livingRoom');
+          doorSensorMat.color.setHex(0xef4444);
+          doorSensorBeamMat.color.setHex(0xef4444);
+          doorSensorBeamMat.opacity = 0.34;
+          addEventLog('Kapı & Salon sensörü izinsiz giriş algıladı!', '🚨', '#ef4444');
+          showToast(
+            'HAREKET SENSÖRÜ TETİKLENDİ!',
+            'Kapı & Salon sensörü izinsiz giriş algıladı!',
+            '📡',
+            '#ef4444'
+          );
+          renderUI();
+        }
+        if (intruderProgress >= 1) {
+          intruderActive = false;
+          setTimeout(() => {
+            intruderGroup.visible = false;
+            state.doorSensorTriggered = false;
+            doorSensorMat.color.setHex(0x10b981);
+            doorSensorBeamMat.color.setHex(0x10b981);
+            doorSensorBeamMat.opacity = 0.14;
+            renderUI();
+          }, 2200);
+        }
+      } else if (state.doorSensorTriggered) {
+        doorSensorBeamMat.opacity = 0.22 + Math.sin(clock * 5) * 0.12;
+      }
+
+      renderer.render(scene, camera);
+
+      const w = viewport.clientWidth;
+      const h = viewport.clientHeight;
+      Object.keys(roomLabelAnchors).forEach(id => {
+        const anchor = roomLabelAnchors[id];
+        const projected = anchor.pos.clone().project(camera);
+        const x = (projected.x * 0.5 + 0.5) * w;
+        const y = (-projected.y * 0.5 + 0.5) * h;
+        const r = state.rooms[id];
+        anchor.el.style.left = `${x}px`;
+        anchor.el.style.top = `${y}px`;
+        anchor.el.textContent = `${r.name} • ${r.currentTemp.toFixed(1)}°C`;
+      });
+    }
+
+    renderUI();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
